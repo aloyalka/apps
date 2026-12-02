@@ -169,18 +169,22 @@ public class HomeService extends AccessibilityService {
         if (Util.AMAZON_LAUNCHER.equals(p)) {
             remember(p, cls);
             lastPkg = p;
-            // Fire TV's settings screens are drawn by Amazon's launcher: never cover them.
-            if (cls.contains("Settings")) {
-                pauseSawOther = true;
-                return;
+            // Amazon's launcher also draws the Appstore, search, search results and Settings on Fire OS 7.
+            // Only its actual home screen is covered; every other screen it draws is left alone.
+            if (!cls.contains("HomeActivity")) {
+                if (cls.startsWith("com.amazon.")) {
+                    pauseSawOther = true;
+                    stepAside();
+                }
+                return; // pop-ups (android.* classes) are left alone too
             }
             if (!Prefs.takeoverOn(this)) return;
             if (paused()) {
-                // Coming back out of Settings or an app to Amazon's home ends the pause.
-                if (pauseSawOther && cls.contains("HomeActivity")) pausedUntil = 0;
+                // Coming back out of Settings, the Appstore or an app to Amazon's home ends the pause.
+                if (pauseSawOther) pausedUntil = 0;
                 else return;
             }
-            if (cls.startsWith("com.amazon.")) cover(); // pop-ups report android.* classes: left alone
+            cover();
             return;
         }
         if (IGNORED.contains(p) || p.equals(getPackageName())) return;
@@ -190,12 +194,7 @@ public class HomeService extends AccessibilityService {
             if (keepsPause(p)) pauseSawOther = true;
             else pausedUntil = 0;
         }
-        if (showing) {
-            // An app picked from the overlay: give it the remote, and step aside once it has drawn.
-            setFocusable(false);
-            handler.removeCallbacks(hideNow);
-            handler.postDelayed(hideNow, 600);
-        }
+        stepAside();
         if (!p.equals(lastPkg)) {
             lastPkg = p;
             remember(p, cls);
@@ -230,6 +229,14 @@ public class HomeService extends AccessibilityService {
         try {
             startActivity(i); // Fire OS may hold this back a few seconds; the overlay covers the wait
         } catch (Exception ignored) {}
+    }
+
+    /** Another screen came up (an app, or one of Amazon's non-home screens): give it the remote and step aside once it has drawn. */
+    private void stepAside() {
+        if (!showing) return;
+        setFocusable(false);
+        handler.removeCallbacks(hideNow);
+        handler.postDelayed(hideNow, 600);
     }
 
     private void hide() {
