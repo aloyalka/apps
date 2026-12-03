@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A phone screen with its top and bottom bars snipped off along dashed cut lines. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- cut-off top bar -->
+    <path android:fillColor="#7FD9CF" android:pathData="M38,28 h32 a4,4 0 0 1 4,4 v2 h-40 v-2 a4,4 0 0 1 4,-4z" />
+    <!-- kept screen -->
+    <path android:fillColor="#FFFFFF" android:pathData="M34,39 h40 v30 h-40z" />
+    <path android:fillColor="#0E8C7F" android:pathData="M39,44 h20 v4 h-20z M39,52 h28 v4 h-28z M47,60 h22 v4 h-22z" />
+    <!-- cut-off bottom bar -->
+    <path android:fillColor="#7FD9CF" android:pathData="M34,74 h40 v2 a4,4 0 0 1 -4,4 h-32 a4,4 0 0 1 -4,-4z" />
+    <!-- dashed cut lines -->
+    <path android:fillColor="#FFFFFF" android:pathData="M28,36 h6 v1.6 h-6z M37,36 h6 v1.6 h-6z M46,36 h6 v1.6 h-6z M55,36 h6 v1.6 h-6z M64,36 h6 v1.6 h-6z M73,36 h6 v1.6 h-6z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M28,71 h6 v1.6 h-6z M37,71 h6 v1.6 h-6z M46,71 h6 v1.6 h-6z M55,71 h6 v1.6 h-6z M64,71 h6 v1.6 h-6z M73,71 h6 v1.6 h-6z" />
+</vector>

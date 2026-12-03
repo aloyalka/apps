@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TrimShot: Smart Screenshots</string>
+    <string name="edit_label">TrimShot: Cut or hide</string>
+    <string name="stitch_label">TrimShot: Stitch</string>
+</resources>

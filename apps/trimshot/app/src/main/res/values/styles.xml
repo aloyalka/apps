@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">#0E8C7F</item>
+        <item name="android:colorPrimaryDark">#F4F6F8</item>
+        <item name="android:colorAccent">#0E8C7F</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="EditorTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">#0E8C7F</item>
+        <item name="android:colorAccent">#2DD4BF</item>
+        <item name="android:windowBackground">@color/editor_bg</item>
+        <item name="android:statusBarColor">@color/editor_bg</item>
+        <item name="android:navigationBarColor">@color/editor_bg</item>
+    </style>
+
+    <style name="Invisible" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowNoDisplay">false</item>
+    </style>
+
+    <color name="bg">#F4F6F8</color>
+    <color name="editor_bg">#111417</color>
+    <color name="icon_bg">#0E8C7F</color>
+</resources>
