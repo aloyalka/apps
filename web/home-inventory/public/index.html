@@ -66,7 +66,8 @@ input,textarea{font:inherit;color:inherit}
 .bubble .b-imgs{display:flex;gap:6px;margin-top:8px;overflow-x:auto}
 .bubble .b-imgs button{width:54px;height:54px;flex:none;border:0;border-radius:8px;background:#eee center/cover}
 .bubble .b-x{position:absolute;top:4px;right:4px;width:32px;height:32px;font-size:15px}
-.bubble .b-actions{display:flex;gap:8px;margin-top:10px}
+.bubble .b-actions{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.bubble .b-actions .btn{padding:7px 10px;font-size:13px}
 .photo-empty{margin:0 14px;border:2px dashed var(--line);border-radius:var(--radius);padding:34px 20px;text-align:center;color:var(--muted);background:transparent;width:calc(100% - 28px)}
 .photo-empty .big{font-size:38px}
 .list-head{display:flex;align-items:baseline;gap:8px;margin:24px 14px 8px}
@@ -79,7 +80,20 @@ input,textarea{font:inherit;color:inherit}
 .row .t{flex:1;min-width:0}
 .row .n{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .d{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pin.place{background:var(--ink);color:#fff;padding:6px 10px;font-size:13px}
+
+.pin-mini{flex:none;width:30px;height:30px;margin-right:-4px;border-radius:50%;display:grid;place-items:center;font-size:14px;background:var(--accent-soft)}
+.stage.dot-editing img{outline:3px dashed var(--ink);outline-offset:3px}
+.dot.dim{opacity:.35;pointer-events:none}
+.dot.editing{background:var(--ink);transform:scale(1.35);z-index:4;box-shadow:0 0 0 4px rgba(31,28,24,.25),0 1px 5px rgba(0,0,0,.45)}
+.chip:disabled{opacity:.45}
+.pgrid{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.pgrid .pg.lifted{transform:scale(1.1);box-shadow:0 8px 22px rgba(0,0,0,.3);z-index:5;opacity:.9}
+.pgrid.reordering .pg:not(.lifted){animation:wiggle .3s ease-in-out infinite alternate}
+@keyframes wiggle{from{transform:rotate(-1.5deg)}to{transform:rotate(1.5deg)}}
+.pg .cover{position:absolute;left:4px;bottom:4px;font-size:10px;font-weight:700;background:rgba(0,0,0,.6);color:#fff;border-radius:6px;padding:1px 5px;pointer-events:none}
+.hint{font-size:12px;color:var(--muted);margin:6px 0 0}
+.v-actions{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:10px}
+.v-actions button{border:0;border-radius:999px;background:rgba(255,255,255,.16);color:#fff;padding:10px 16px;font-size:14px;font-weight:600}
 .pin{font-size:12px;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:3px 8px;white-space:nowrap;flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis}
 .tag{display:inline-block;font-size:12px;background:#eee8df;color:var(--muted);border-radius:999px;padding:2px 8px;margin-left:6px;font-weight:500;vertical-align:middle}
 .list.archived .row{opacity:.6}
@@ -125,7 +139,7 @@ input,textarea{font:inherit;color:inherit}
 .v-x{top:calc(12px + env(safe-area-inset-top));right:12px}
 .v-prev{left:10px;top:50%;transform:translateY(-50%)}
 .v-next{right:10px;top:50%;transform:translateY(-50%)}
-.v-count{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#fff;font-size:14px;opacity:.8}
+.v-count{position:absolute;bottom:calc(66px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#fff;font-size:14px;opacity:.8}
 .sync-pill{position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:150;font-size:13px;padding:6px 12px;border-radius:999px;background:var(--ink);color:#fff;opacity:.85;pointer-events:none}
 .sync-pill.offline{background:var(--danger);opacity:1}
 .login{max-width:340px;margin:0 auto;padding:18vh 24px 0;text-align:center}
@@ -293,7 +307,7 @@ async function pull() {
 }
 
 async function refresh() {
-  if (document.hidden || modals.length || dragging || (cur && cur.place) || syncing) return;
+  if (document.hidden || modals.length || dragging || (cur && (cur.place || cur.dotEdit)) || syncing) return;
   try {
     if (await pull()) {
       if (modals.length) return;
@@ -434,11 +448,12 @@ function pickImages(multiple) {
   });
 }
 
-function openViewer(ids, idx = 0) {
+function openViewer(ids, idx = 0, label = 'photo') {
   ids = ids.filter(id => hasImg(id)); if (!ids.length) return;
   const m = openModal(`<div class="viewer-sheet"><img data-img alt="">
       <button class="v-btn v-x" data-close>✕</button>
       ${ids.length > 1 ? '<button class="v-btn v-prev" data-p>‹</button><button class="v-btn v-next" data-n>›</button><div class="v-count" data-c></div>' : ''}
+      <div class="v-actions"><button data-share>📤 Share / WhatsApp</button><button data-dl>⬇️ Download</button></div>
     </div>`, { cls: 'viewer-sheet', overlayCls: 'viewer' });
   m.el.className = 'viewer-sheet';
   const img = m.el.querySelector('[data-img]'), c = m.el.querySelector('[data-c]');
@@ -446,6 +461,24 @@ function openViewer(ids, idx = 0) {
   show();
   const p = m.el.querySelector('[data-p]'), n = m.el.querySelector('[data-n]');
   if (p) { p.onclick = e => { e.stopPropagation(); idx--; show(); }; n.onclick = e => { e.stopPropagation(); idx++; show(); }; }
+  const fileName = () => `${(label || 'photo').replace(/[^\p{L}\p{N} _.-]+/gu, '').trim() || 'photo'}${ids.length > 1 ? ' ' + (idx + 1) : ''}.jpg`;
+  const getFile = async () => { const b = await (await fetch(imgUrl(ids[idx]), { credentials: 'same-origin' })).blob(); return new File([b], fileName(), { type: b.type || 'image/jpeg' }); };
+  m.el.querySelector('[data-dl]').onclick = async e => {
+    e.stopPropagation();
+    try {
+      const f = await getFile(), a = document.createElement('a');
+      a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000); toast('Saved to your downloads');
+    } catch (_) { toast('Couldn’t download that photo'); }
+  };
+  m.el.querySelector('[data-share]').onclick = async e => {
+    e.stopPropagation();
+    try {
+      const f = await getFile();
+      if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f] });
+      else toast('Sharing isn’t supported in this browser — use Download');
+    } catch (err) { if (err.name !== 'AbortError') toast('Couldn’t share that photo'); }
+  };
   let sx = null;
   m.el.addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
   m.el.addEventListener('touchend', e => {
@@ -529,7 +562,7 @@ async function addLocation() {
 /* ---------- Location ---------- */
 function renderLocation(loc) {
   if (!cur || cur.locId !== loc.id) cur = { locId: loc.id, photoId: null, showArchived: false };
-  cur.place = null; cur.bubble = null;
+  cur.place = null; cur.bubble = null; cur.dotEdit = null;
   if (!loc.photos.find(p => p.id === cur.photoId)) cur.photoId = loc.photos[0]?.id || null;
   app.innerHTML = `
     <div class="topbar"><button class="iconbtn" id="back" aria-label="Back">←</button><h1>${esc(loc.name)}</h1><button class="iconbtn" id="locMenu" aria-label="Location options">⋯</button></div>
@@ -556,57 +589,91 @@ function renderPhotoSec() {
   const ph = curPhoto();
   const dotted = loc.items.filter(i => !i.archived && i.dot && i.dot.photoId === ph.id);
   const target = cur.place && cur.place.itemId ? loc.items.find(i => i.id === cur.place.itemId) : null;
+  const de = cur.dotEdit && dotted.find(i => i.id === cur.dotEdit.id) ? cur.dotEdit : null;
+  if (!de) cur.dotEdit = null;
+  const deItem = de && loc.items.find(i => i.id === de.id);
+  const dotHtml = i => {
+    const editing = de && de.id === i.id, x = editing ? de.x : i.dot.x, y = editing ? de.y : i.dot.y;
+    return `<button class="dot ${de ? (editing ? 'editing' : 'dim') : ''}" data-id="${i.id}" style="left:${x}%;top:${y}%" aria-label="${esc(i.name)}"></button>`;
+  };
   sec.innerHTML = `
-    <div class="photo-tabs">${loc.photos.map(p => `<button class="chip ${p.id === ph.id ? 'active' : ''}" data-ph="${p.id}">${esc(p.name)}</button>`).join('')}
-      <button class="chip add" id="addPhoto">＋ Photo</button></div>
-    <div class="stage ${cur.place ? 'placing' : ''}" id="stage"><img id="stageImg" src="${imgUrl(ph.imageId)}" alt="${esc(ph.name)}" draggable="false">
-      ${dotted.map(i => `<button class="dot" data-id="${i.id}" style="left:${i.dot.x}%;top:${i.dot.y}%" aria-label="${esc(i.name)}"></button>`).join('')}
+    <div class="photo-tabs">${loc.photos.map(p => `<button class="chip ${p.id === ph.id ? 'active' : ''}" data-ph="${p.id}" ${de ? 'disabled' : ''}>${esc(p.name)}</button>`).join('')}
+      <button class="chip add" id="addPhoto" ${de ? 'disabled' : ''}>＋ Photo</button></div>
+    <div class="stage ${cur.place ? 'placing' : ''} ${de ? 'dot-editing' : ''}" id="stage"><img id="stageImg" src="${imgUrl(ph.imageId)}" alt="${esc(ph.name)}" draggable="false">
+      ${dotted.map(dotHtml).join('')}
     </div>
-    <div class="stage-bar">${cur.place
+    <div class="stage-bar">${de
+      ? `<div class="place-banner">✋ Drag the dot (or tap the photo) to move <b>${esc(deItem.name)}</b></div><button class="btn small" id="cancelDotEdit">Cancel</button><button class="btn small primary" id="saveDotEdit">Save</button>`
+      : cur.place
       ? `<div class="place-banner">👆 Tap the photo where ${target ? `<b>${esc(target.name)}</b> is` : 'the item is'}</div><button class="btn small" id="cancelPlace">Cancel</button>`
       : `<span class="pname">${esc(ph.name)} · ${plural(dotted.length, 'dot')}</span><button class="btn small" id="addDot">📍 Add dot</button><button class="iconbtn" id="photoMenu" aria-label="Photo options">⋯</button>`}
     </div>`;
   sec.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { cur.photoId = b.dataset.ph; renderPhotoSec(); });
   sec.querySelector('#addPhoto').onclick = () => addLocationPhotos(loc);
+  const cde = sec.querySelector('#cancelDotEdit'); if (cde) cde.onclick = () => { const id = cur.dotEdit.id; cur.dotEdit = null; renderPhotoSec(); whenImgReady(() => openBubble(id)); };
+  const sde = sec.querySelector('#saveDotEdit'); if (sde) sde.onclick = () => {
+    const d = cur.dotEdit, it = loc.items.find(i => i.id === d.id); cur.dotEdit = null;
+    if (it && it.dot && (it.dot.x !== d.x || it.dot.y !== d.y)) { it.dot.x = d.x; it.dot.y = d.y; commit(); toast('Dot moved'); }
+    renderPhotoSec(); if (it) whenImgReady(() => openBubble(it.id));
+  };
   const ap = sec.querySelector('#addDot'); if (ap) ap.onclick = () => { cur.place = { itemId: null }; renderPhotoSec(); };
   const cp = sec.querySelector('#cancelPlace'); if (cp) cp.onclick = () => { cur.place = null; renderPhotoSec(); };
   const pm = sec.querySelector('#photoMenu'); if (pm) pm.onclick = () => openPhotoMenu(loc, ph);
   const img = sec.querySelector('#stageImg');
   img.addEventListener('click', e => {
-    if (!cur.place) return;
+    if (!cur.place && !cur.dotEdit) return;
     const r = img.getBoundingClientRect();
-    const x = clamp((e.clientX - r.left) / r.width * 100, 0, 100), y = clamp((e.clientY - r.top) / r.height * 100, 0, 100);
-    handlePlace(loc, ph, +x.toFixed(2), +y.toFixed(2));
+    const x = +clamp((e.clientX - r.left) / r.width * 100, 0, 100).toFixed(2), y = +clamp((e.clientY - r.top) / r.height * 100, 0, 100).toFixed(2);
+    if (cur.dotEdit) {
+      cur.dotEdit.x = x; cur.dotEdit.y = y;
+      const d = sec.querySelector(`.dot[data-id="${cur.dotEdit.id}"]`); if (d) { d.style.left = x + '%'; d.style.top = y + '%'; }
+      return;
+    }
+    handlePlace(loc, ph, x, y);
   });
   img.addEventListener('contextmenu', e => e.preventDefault());
   sec.querySelectorAll('.dot').forEach(wireDot);
 }
 
+// Dots are fixed in place. Only the dot chosen with "Move dot" can be dragged, until Save or Cancel.
 function wireDot(el) {
-  let sx = 0, sy = 0, down = false, drag = false, nx = 0, ny = 0;
+  let down = false;
   const id = el.dataset.id;
+  const editingThis = () => cur && cur.dotEdit && cur.dotEdit.id === id;
   el.addEventListener('pointerdown', e => {
     e.stopPropagation(); if (cur.place) return;
-    down = true; drag = false; sx = e.clientX; sy = e.clientY;
-    try { el.setPointerCapture(e.pointerId); } catch (_) {}
+    if (cur.dotEdit && !editingThis()) return;
+    down = true;
+    if (editingThis()) { dragging = true; el.classList.add('dragging'); try { el.setPointerCapture(e.pointerId); } catch (_) {} }
   });
   el.addEventListener('pointermove', e => {
-    if (!down) return;
-    if (!drag && Math.hypot(e.clientX - sx, e.clientY - sy) > 8) { drag = true; dragging = true; closeBubble(); el.classList.add('dragging'); }
-    if (drag) {
-      const r = document.getElementById('stageImg').getBoundingClientRect();
-      nx = clamp((e.clientX - r.left) / r.width * 100, 0, 100); ny = clamp((e.clientY - r.top) / r.height * 100, 0, 100);
-      el.style.left = nx + '%'; el.style.top = ny + '%';
-    }
+    if (!down || !editingThis()) return;
+    const r = document.getElementById('stageImg').getBoundingClientRect();
+    const x = +clamp((e.clientX - r.left) / r.width * 100, 0, 100).toFixed(2), y = +clamp((e.clientY - r.top) / r.height * 100, 0, 100).toFixed(2);
+    cur.dotEdit.x = x; cur.dotEdit.y = y; el.style.left = x + '%'; el.style.top = y + '%';
   });
+  const end = () => { down = false; dragging = false; el.classList.remove('dragging'); };
   el.addEventListener('pointerup', () => {
-    if (!down) return; down = false; dragging = false; el.classList.remove('dragging');
-    const it = curLoc().items.find(i => i.id === id); if (!it) return;
-    if (drag) { it.dot.x = +nx.toFixed(2); it.dot.y = +ny.toFixed(2); commit(); toast('Dot moved'); }
-    else toggleBubble(id);
+    if (!down) return;
+    const wasEditing = editingThis(); end();
+    if (!wasEditing) toggleBubble(id);
   });
-  el.addEventListener('pointercancel', () => { dragging = false; if (down && drag) { down = false; renderPhotoSec(); } down = false; });
+  el.addEventListener('pointercancel', end);
   el.addEventListener('click', e => e.stopPropagation());
+}
+
+function startDotEdit(id) {
+  const it = curLoc() && curLoc().items.find(i => i.id === id); if (!it || !it.dot) return;
+  closeBubble();
+  cur.photoId = it.dot.photoId; cur.place = null; cur.dotEdit = { id, x: it.dot.x, y: it.dot.y };
+  renderPhotoSec();
+}
+
+async function removeDot(loc, it) {
+  const ok = await confirmDialog({ title: `Remove the dot for “${it.name}”?`, message: 'The item stays in the list — only its mark on the photo is removed.', ok: 'Remove dot', danger: true });
+  if (!ok) return false;
+  it.dot = null; commit(); closeBubble(); renderPhotoSec(); renderList(); toast('Dot removed');
+  return true;
 }
 
 function toggleBubble(id) { if (cur.bubble === id) closeBubble(); else openBubble(id); }
@@ -627,12 +694,13 @@ function openBubble(id) {
     <div class="b-name">${esc(it.name)}</div>
     ${it.desc ? `<div class="b-desc">${esc(it.desc)}</div>` : ''}
     ${imgs.length ? `<div class="b-imgs">${imgs.map((x, i) => `<button data-i="${i}" style="background-image:url('${imgUrl(x)}')" aria-label="Photo ${i + 1}"></button>`).join('')}</div>` : ''}
-    <div class="b-actions"><button class="btn small" data-det>Details</button><button class="btn small" data-edit>Edit</button></div>`;
+    <div class="b-actions"><button class="btn small" data-det>Details</button><button class="btn small" data-edit>Move dot</button><button class="btn small danger" data-rm>Remove dot</button></div>`;
   stage.appendChild(b);
   b.querySelector('.b-x').onclick = closeBubble;
-  b.querySelectorAll('[data-i]').forEach(x => x.onclick = () => openViewer(imgs, +x.dataset.i));
+  b.querySelectorAll('[data-i]').forEach(x => x.onclick = () => openViewer(imgs, +x.dataset.i, it.name));
   b.querySelector('[data-det]').onclick = () => openItemDetail(loc, it);
-  b.querySelector('[data-edit]').onclick = () => openItemForm(loc, it, null);
+  b.querySelector('[data-edit]').onclick = () => startDotEdit(it.id);
+  b.querySelector('[data-rm]').onclick = () => removeDot(loc, it);
   const sw = stage.clientWidth, sh = stage.clientHeight, dx = it.dot.x / 100 * sw, dy = it.dot.y / 100 * sh;
   const bw = b.offsetWidth, bh = b.offsetHeight;
   b.style.left = clamp(dx - bw / 2, 0, sw - bw) + 'px';
@@ -650,7 +718,7 @@ function whenImgReady(cb) {
 function focusItem(id) {
   const loc = curLoc(), it = loc && loc.items.find(i => i.id === id); if (!it) return;
   if (!it.archived && it.dot && loc.photos.find(p => p.id === it.dot.photoId)) {
-    if (cur.photoId !== it.dot.photoId || cur.place) { cur.photoId = it.dot.photoId; cur.place = null; renderPhotoSec(); }
+    if (cur.photoId !== it.dot.photoId || cur.place || cur.dotEdit) { cur.photoId = it.dot.photoId; cur.place = null; cur.dotEdit = null; renderPhotoSec(); }
     whenImgReady(() => {
       const dot = document.querySelector(`.dot[data-id="${id}"]`); if (!dot) return;
       dot.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -668,8 +736,7 @@ function renderList() {
     const ph = !it.archived && it.dot && loc.photos.find(p => p.id === it.dot.photoId);
     return `<button class="row" data-item="${it.id}">${thumbHtml(it)}
       <div class="t"><div class="n">${esc(it.name)}</div>${it.desc ? `<div class="d">${esc(it.desc)}</div>` : ''}</div>
-      ${ph ? `<span class="pin">📍 ${esc(ph.name)}</span>`
-        : (!it.archived && loc.photos.length ? `<span class="pin place" data-placeitem="${it.id}" role="button" aria-label="Place dot for ${esc(it.name)}">＋📍 Place</span>` : '')}</button>`;
+      ${ph ? `<span class="pin-mini" data-goto="${it.id}" role="button" aria-label="Show ${esc(it.name)} on the photo">📍</span>` : ''}</button>`;
   };
   sec.innerHTML = `
     <div class="list-head"><h2>Items</h2><span class="muted">${active.length}</span></div>
@@ -679,8 +746,9 @@ function renderList() {
       ${cur.showArchived ? `<div class="list archived">${arch.map(row).join('')}</div>` : ''}` : ''}`;
   sec.onclick = e => {
     if (e.target.closest('#archToggle')) { cur.showArchived = !cur.showArchived; renderList(); return; }
-    const pi = e.target.closest('[data-placeitem]'); if (pi) { startPlace(pi.dataset.placeitem); return; }
-    const r = e.target.closest('[data-item]'); if (r) focusItem(r.dataset.item);
+    const g = e.target.closest('[data-goto]'); if (g) { focusItem(g.dataset.goto); return; }
+    const r = e.target.closest('[data-item]');
+    if (r) { const it = curLoc().items.find(i => i.id === r.dataset.item); if (it) openItemDetail(curLoc(), it); }
   };
 }
 
@@ -740,9 +808,9 @@ function openItemDetail(loc, it) {
   const m = openModal(`
     <div class="sheet-head"><div class="sheet-title">${esc(it.name)}${it.archived ? '<span class="tag">Archived</span>' : ''}</div><button class="iconbtn" data-close aria-label="Close">✕</button></div>
     ${it.desc ? `<p class="detail-desc">${esc(it.desc)}</p>` : ''}
-    ${imgs.length ? `<div class="pgrid">${imgs.map((x, i) => `<button class="pg" data-i="${i}" style="background-image:url('${imgUrl(x)}')"></button>`).join('')}</div>` : ''}
+    ${imgs.length ? `<div class="pgrid" data-grid></div>${imgs.length > 1 ? '<p class="hint">Long-press a photo and drag to reorder — the first one is used as the thumbnail.</p>' : ''}` : ''}
     ${!it.archived ? (ph
-      ? `<div class="info-line"><span>📍 Marked on “${esc(ph.name)}”</span><button class="btn small" data-place>Move dot</button><button class="btn small" data-rmdot>Remove</button></div>`
+      ? `<div class="info-line"><span>📍 Marked on “${esc(ph.name)}”</span><button class="btn small" data-show>Show</button><button class="btn small danger" data-rmdot>Remove</button></div>`
       : (loc.photos.length ? `<button class="btn block" data-place style="margin:14px 0;background:var(--ink);color:#fff">📍 Place dot on photo</button>` : '<div style="height:14px"></div>'))
       : '<div style="height:14px"></div>'}
     <button class="btn primary block" data-edit>Edit</button>
@@ -753,10 +821,18 @@ function openItemDetail(loc, it) {
     ${S.locations.length > 1 ? '<button class="btn block" data-move style="margin-top:10px">↪︎ Move to another location</button>' : ''}`);
   const mv = m.el.querySelector('[data-move]');
   if (mv) mv.onclick = () => { closeModal(m); moveItem(loc, it); };
-  m.el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => openViewer(imgs, +b.dataset.i));
+  const grid = m.el.querySelector('[data-grid]');
+  if (grid) {
+    const draw = () => { grid.innerHTML = it.images.filter(hasImg).map((x, i) => `<button class="pg" data-i="${i}" style="background-image:url('${imgUrl(x)}')">${i === 0 && it.images.length > 1 ? '<span class="cover">Thumbnail</span>' : ''}</button>`).join(''); };
+    draw();
+    grid.addEventListener('click', e => { if (grid._suppress) return; const b = e.target.closest('[data-i]'); if (b) openViewer(it.images, +b.dataset.i, it.name); });
+    makeReorderable(grid, () => it.images, ids => { it.images = ids; commit(); draw(); renderList(); toast('Order saved'); });
+  }
   m.el.querySelector('[data-edit]').onclick = () => { closeModal(m); openItemForm(loc, it, null); };
   const rd = m.el.querySelector('[data-rmdot]');
-  if (rd) rd.onclick = () => { it.dot = null; commit(); closeModal(m); renderPhotoSec(); renderList(); toast('Dot removed'); };
+  if (rd) rd.onclick = async () => { closeModal(m); await removeDot(loc, it); };
+  const sh = m.el.querySelector('[data-show]');
+  if (sh) sh.onclick = () => { closeModal(m); focusItem(it.id); };
   const pl = m.el.querySelector('[data-place]');
   if (pl) pl.onclick = () => { closeModal(m); startPlace(it.id); };
   m.el.querySelector('[data-arch]').onclick = () => {
@@ -771,6 +847,44 @@ function openItemDetail(loc, it) {
   };
 }
 
+// Long-press a photo in a .pgrid, then drag it to a new position.
+function makeReorderable(grid, getIds, onDone) {
+  let timer = null, lifted = null, sx = 0, sy = 0, pid = null;
+  const cancelTimer = () => { clearTimeout(timer); timer = null; };
+  const finish = () => {
+    cancelTimer(); if (!lifted) return;
+    lifted.classList.remove('lifted'); grid.classList.remove('reordering');
+    const ids = getIds(), order = [...grid.querySelectorAll('.pg[data-i]')].map(el => ids[+el.dataset.i]);
+    lifted = null; dragging = false;
+    grid._suppress = true; setTimeout(() => { grid._suppress = false; }, 400);
+    if (order.some((x, i) => x !== ids[i])) onDone(order);
+  };
+  grid.addEventListener('contextmenu', e => e.preventDefault());
+  grid.addEventListener('pointerdown', e => {
+    const pg = e.target.closest('.pg[data-i]');
+    if (!pg || e.target.closest('.x') || getIds().length < 2) return;
+    sx = e.clientX; sy = e.clientY; pid = e.pointerId;
+    timer = setTimeout(() => {
+      timer = null; lifted = pg; dragging = true;
+      pg.classList.add('lifted'); grid.classList.add('reordering');
+      try { grid.setPointerCapture(pid); } catch (_) {}
+      if (navigator.vibrate) navigator.vibrate(25);
+    }, 450);
+  });
+  grid.addEventListener('pointermove', e => {
+    if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 8) cancelTimer();
+    if (!lifted) return;
+    const over = document.elementFromPoint(e.clientX, e.clientY);
+    const target = over && over.closest('.pg[data-i]');
+    if (!target || target === lifted || target.parentNode !== grid) return;
+    const items = [...grid.children], a = items.indexOf(lifted), b = items.indexOf(target);
+    grid.insertBefore(lifted, a < b ? target.nextSibling : target);
+  });
+  grid.addEventListener('touchmove', e => { if (lifted) e.preventDefault(); }, { passive: false });
+  grid.addEventListener('pointerup', finish);
+  grid.addEventListener('pointercancel', finish);
+}
+
 function openItemForm(loc, item, pendingDot) {
   closeBubble();
   let images = item ? [...(item.images || [])].filter(x => hasImg(x)) : [];
@@ -783,16 +897,18 @@ function openItemForm(loc, item, pendingDot) {
     <label class="field"><span>Name *</span><input data-name maxlength="120" value="${esc(item ? item.name : '')}" placeholder="e.g. Blue gift box" enterkeyhint="next"></label>
     <div class="err" data-err></div>
     <label class="field"><span>Description</span><textarea data-desc rows="3" placeholder="Optional">${esc(item ? item.desc : '')}</textarea></label>
-    <div class="field"><span>Photos</span><div class="pgrid" data-photos></div></div>
+    <div class="field"><span>Photos</span><div class="pgrid" data-photos></div><p class="hint">Long-press a photo and drag to reorder — the first one is the thumbnail.</p></div>
     <div class="btn-row" style="margin-top:18px"><button class="btn" data-close>Cancel</button><button class="btn primary" data-save>Save</button></div>`,
     { onClose: () => { if (!saved) removeImages(added); } });
   const grid = m.el.querySelector('[data-photos]');
   const drawPhotos = () => {
-    grid.innerHTML = images.map((x, i) => `<div class="pg" data-i="${i}" style="background-image:url('${imgUrl(x)}')"><button class="x" data-rm="${i}" aria-label="Remove photo">✕</button></div>`).join('')
+    grid.innerHTML = images.map((x, i) => `<div class="pg" data-i="${i}" style="background-image:url('${imgUrl(x)}')">${i === 0 && images.length > 1 ? '<span class="cover">Thumbnail</span>' : ''}<button class="x" data-rm="${i}" aria-label="Remove photo">✕</button></div>`).join('')
       + `<button class="pg add" data-add aria-label="Add photo">＋</button>`;
   };
   drawPhotos();
+  makeReorderable(grid, () => images, ids => { images = ids; drawPhotos(); });
   grid.onclick = async e => {
+    if (grid._suppress) return;
     const rm = e.target.closest('[data-rm]');
     if (rm) { removed.push(images[+rm.dataset.rm]); images.splice(+rm.dataset.rm, 1); drawPhotos(); return; }
     if (e.target.closest('[data-add]')) {
@@ -803,7 +919,7 @@ function openItemForm(loc, item, pendingDot) {
       }
       drawPhotos(); return;
     }
-    const pg = e.target.closest('[data-i]'); if (pg) openViewer(images, +pg.dataset.i);
+    const pg = e.target.closest('[data-i]'); if (pg) openViewer(images, +pg.dataset.i, nameIn.value.trim() || 'photo');
   };
   const nameIn = m.el.querySelector('[data-name]'), err = m.el.querySelector('[data-err]');
   nameIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); m.el.querySelector('[data-desc]').focus(); } });
@@ -848,7 +964,7 @@ function openPhotoMenu(loc, ph) {
     <button class="menu-item" data-a="rename">✏️&nbsp; Rename photo</button>
     <button class="menu-item danger" data-a="delete">🗑️&nbsp; Delete photo</button>
     <button class="btn block" data-close style="margin-top:10px">Close</button>`);
-  m.el.querySelector('[data-a="view"]').onclick = () => { closeModal(m); openViewer([ph.imageId]); };
+  m.el.querySelector('[data-a="view"]').onclick = () => { closeModal(m); openViewer([ph.imageId], 0, ph.name); };
   m.el.querySelector('[data-a="rename"]').onclick = async () => {
     closeModal(m);
     const name = await promptDialog({ title: 'Rename photo', value: ph.name, requiredMsg: 'Each photo needs a name' });
