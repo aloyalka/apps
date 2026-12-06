@@ -1,4 +1,4 @@
-name = "apps"  # must match the Worker name in Cloudflare
+name = "home-inventory"  # must match the Worker name in Cloudflare
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
