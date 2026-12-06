@@ -1,0 +1,13 @@
+name = "home-inventory"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "home-inventory"
+database_id = "d33ecd1a-e51d-4b32-bb2e-5aaa995ad97b"

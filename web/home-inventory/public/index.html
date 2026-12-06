@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f3ee">
+<title>Home Inventory</title>
+<style>
+:root{--bg:#f6f3ee;--card:#fff;--ink:#1f1c18;--muted:#7a736a;--line:#e8e2d9;--accent:#d9572b;--accent-soft:#fbe6dd;--danger:#c0392b;--radius:14px;--shadow:0 1px 2px rgba(0,0,0,.05),0 4px 14px rgba(0,0,0,.06)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}
+input,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+#app{max-width:680px;margin:0 auto;min-height:100vh;padding-bottom:110px}
+.topbar{position:sticky;top:0;z-index:30;background:rgba(246,243,238,.94);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:center;gap:6px;padding:10px 10px 10px 14px;padding-top:max(10px,env(safe-area-inset-top))}
+.topbar h1{font-size:20px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar .iconbtn:first-child{margin-left:-6px}
+.iconbtn{border:0;background:transparent;min-width:40px;height:40px;border-radius:20px;display:grid;place-items:center;font-size:20px;padding:0 8px}
+.iconbtn:active{background:var(--line)}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.search{margin:4px 14px 14px;position:relative}
+.search input{width:100%;padding:12px 44px 12px 40px;border:1px solid var(--line);border-radius:12px;background:var(--card);outline:none;-webkit-appearance:none;appearance:none}
+.search input:focus{border-color:var(--accent)}
+.search .s-icon{position:absolute;left:13px;top:50%;transform:translateY(-50%);font-size:15px;opacity:.6}
+.search .s-clear{position:absolute;right:2px;top:50%;transform:translateY(-50%);font-size:15px}
+.banner{margin:0 14px 14px;padding:10px 12px;border-radius:12px;background:var(--accent-soft);font-size:14px;display:flex;gap:10px;align-items:center}
+.banner span{flex:1}
+.banner.warn{background:#fdecea}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;padding:0 14px}
+@media(min-width:520px){.grid{grid-template-columns:repeat(3,1fr)}}
+.loc-card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;border:0;padding:0;text-align:left;display:flex;flex-direction:column}
+.loc-card:active{transform:scale(.98)}
+.cover{aspect-ratio:4/3;background:#ece6dc center/cover no-repeat;display:grid;place-items:center;font-size:34px}
+.loc-card .meta{padding:9px 12px 11px}
+.loc-card .name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.loc-card .count{font-size:13px;color:var(--muted)}
+.empty{text-align:center;padding:48px 24px;color:var(--muted)}
+.empty .big{font-size:44px;margin-bottom:8px}
+.fab{position:fixed;z-index:25;right:max(16px,calc((100vw - 680px)/2 + 16px));bottom:calc(18px + env(safe-area-inset-bottom));border:0;border-radius:28px;background:var(--accent);color:#fff;font-weight:600;padding:15px 22px;box-shadow:0 6px 18px rgba(217,87,43,.4);font-size:16px}
+.fab:active{transform:scale(.96)}
+.section-label{margin:18px 14px 8px;font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+/* location */
+.photo-tabs{display:flex;gap:8px;overflow-x:auto;padding:2px 14px 12px;scrollbar-width:none}
+.photo-tabs::-webkit-scrollbar{display:none}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 14px;white-space:nowrap;font-size:14px;flex:none}
+.chip.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+.chip.add{border-style:dashed;color:var(--muted)}
+.stage{position:relative;margin:0 14px;user-select:none;-webkit-user-select:none}
+.stage img{display:block;width:100%;border-radius:var(--radius);-webkit-user-drag:none;user-select:none;-webkit-touch-callout:none}
+.stage.placing img{outline:3px dashed var(--accent);outline-offset:3px;cursor:crosshair}
+.dot{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:var(--accent);border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45);touch-action:none;padding:0;z-index:2;transition:transform .12s}
+.dot::after{content:"";position:absolute;inset:-11px;border-radius:50%}
+.dot.active{transform:scale(1.3);background:var(--ink);z-index:3}
+.dot.dragging{transform:scale(1.5);opacity:.85;transition:none}
+.dot.pulse{animation:pulse 1s ease-out 3}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(217,87,43,.8),0 1px 5px rgba(0,0,0,.45)}100%{box-shadow:0 0 0 22px rgba(217,87,43,0),0 1px 5px rgba(0,0,0,.45)}}
+.stage-bar{display:flex;align-items:center;gap:8px;margin:10px 14px 0;min-height:40px}
+.stage-bar .pname{flex:1;font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.place-banner{flex:1;font-size:14px;background:var(--accent-soft);padding:9px 12px;border-radius:10px}
+.bubble{position:absolute;z-index:10;width:min(270px,86%);background:var(--card);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:12px 12px 10px;animation:pop .15s ease-out}
+@keyframes pop{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+.bubble .b-name{font-weight:700;padding-right:28px;word-break:break-word}
+.bubble .b-desc{font-size:14px;color:#4a443d;margin-top:4px;white-space:pre-wrap;word-break:break-word;max-height:120px;overflow:auto}
+.bubble .b-imgs{display:flex;gap:6px;margin-top:8px;overflow-x:auto}
+.bubble .b-imgs button{width:54px;height:54px;flex:none;border:0;border-radius:8px;background:#eee center/cover}
+.bubble .b-x{position:absolute;top:4px;right:4px;width:32px;height:32px;font-size:15px}
+.bubble .b-actions{display:flex;gap:8px;margin-top:10px}
+.photo-empty{margin:0 14px;border:2px dashed var(--line);border-radius:var(--radius);padding:34px 20px;text-align:center;color:var(--muted);background:transparent;width:calc(100% - 28px)}
+.photo-empty .big{font-size:38px}
+.list-head{display:flex;align-items:baseline;gap:8px;margin:24px 14px 8px}
+.list-head h2{font-size:18px;margin:0}
+.list{margin:0 14px;background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+.row{display:flex;gap:12px;align-items:center;padding:10px 12px;border:0;border-bottom:1px solid var(--line);width:100%;background:none;text-align:left}
+.row:last-child{border-bottom:0}
+.row:active{background:#faf7f2}
+.thumb{width:46px;height:46px;border-radius:9px;background:#ece6dc center/cover no-repeat;flex:none;display:grid;place-items:center;font-size:20px}
+.row .t{flex:1;min-width:0}
+.row .n{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .d{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pin.place{background:var(--ink);color:#fff;padding:6px 10px;font-size:13px}
+.pin{font-size:12px;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:3px 8px;white-space:nowrap;flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis}
+.tag{display:inline-block;font-size:12px;background:#eee8df;color:var(--muted);border-radius:999px;padding:2px 8px;margin-left:6px;font-weight:500;vertical-align:middle}
+.list.archived .row{opacity:.6}
+.arch-toggle{display:block;margin:16px 14px 8px;border:0;background:none;color:var(--muted);font-size:14px;padding:6px 0}
+/* modals */
+.overlay{position:fixed;inset:0;z-index:100;background:rgba(20,16,12,.45);display:flex;align-items:flex-end;justify-content:center;animation:fade .15s}
+.overlay.center{align-items:center}
+@keyframes fade{from{opacity:0}}
+.sheet{background:var(--card);width:100%;max-width:680px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));animation:up .2s ease-out}
+@keyframes up{from{transform:translateY(30px);opacity:.5}}
+.sheet.dialog{border-radius:16px;max-width:380px;margin:16px;padding-bottom:16px}
+.sheet-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.sheet-title{font-size:18px;font-weight:700;flex:1;word-break:break-word}
+.field{display:block;margin-bottom:14px}
+.field>span{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:6px}
+.field input,.field textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fdfcfa;outline:none;resize:vertical}
+.field input:focus,.field textarea:focus{border-color:var(--accent)}
+.err{color:var(--danger);font-size:14px;min-height:0;margin:-6px 0 10px}
+.err:empty{display:none}
+.btn{border:0;border-radius:10px;padding:11px 16px;font-weight:600;background:#efe9e0}
+.btn:active{filter:brightness(.95)}
+.btn.primary{background:var(--accent);color:#fff}
+.btn.danger{background:#fbe9e7;color:var(--danger)}
+.btn.small{padding:8px 12px;font-size:14px}
+.btn.block{width:100%;display:block}
+.btn-row{display:flex;gap:10px;margin-top:6px}
+.btn-row .btn{flex:1}
+.menu-item{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;text-align:left;padding:14px 6px;border-bottom:1px solid var(--line);font-size:16px}
+.menu-item:last-of-type{border-bottom:0}
+.menu-item.danger{color:var(--danger)}
+.pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pg{aspect-ratio:1;border-radius:9px;background:#eee center/cover no-repeat;position:relative;border:0;padding:0}
+.pg .x{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:var(--ink);color:#fff;font-size:11px;display:grid;place-items:center;padding:0}
+.pg.add{background:transparent;border:2px dashed var(--line);color:var(--muted);font-size:26px}
+.detail-desc{white-space:pre-wrap;word-break:break-word;margin:0 0 14px;color:#3d3832}
+.info-line{display:flex;align-items:center;gap:10px;background:#f7f3ed;border-radius:10px;padding:10px 12px;margin:14px 0;font-size:14px}
+.info-line span{flex:1}
+.preview{width:100%;max-height:200px;object-fit:contain;border-radius:10px;background:#f3efe9;margin-bottom:12px}
+.overlay.viewer{background:#000;align-items:center}
+.viewer-sheet{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+.viewer-sheet img{max-width:100%;max-height:100%;object-fit:contain}
+.v-btn{position:absolute;border:0;background:rgba(255,255,255,.15);color:#fff;width:44px;height:44px;border-radius:50%;font-size:20px}
+.v-x{top:calc(12px + env(safe-area-inset-top));right:12px}
+.v-prev{left:10px;top:50%;transform:translateY(-50%)}
+.v-next{right:10px;top:50%;transform:translateY(-50%)}
+.v-count{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#fff;font-size:14px;opacity:.8}
+.sync-pill{position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:150;font-size:13px;padding:6px 12px;border-radius:999px;background:var(--ink);color:#fff;opacity:.85;pointer-events:none}
+.sync-pill.offline{background:var(--danger);opacity:1}
+.login{max-width:340px;margin:0 auto;padding:18vh 24px 0;text-align:center}
+.login .big{font-size:48px}.login h1{margin:6px 0 4px}
+.login input{width:100%;padding:13px 14px;border:1px solid var(--line);border-radius:12px;margin:18px 0 10px;background:#fff;outline:none;font-size:17px}
+.login input:focus{border-color:var(--accent)}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:200;max-width:90vw;text-align:center;animation:fade .2s}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+// Markers used to read old single-file backups when importing them.
+const EMBED_OPEN = '<script type="application/json" id="embedded-data">';
+const SCRIPT_CLOSE = '<\/script>';
+
+/* ---------- State ---------- */
+let S = { version: 1, modifiedAt: 0, lastBackupAt: 0, locations: [] };
+const IMG = new Map(); // imageId -> dataURL, only for photos just added on this phone
+let homeQuery = '';
+let cur = null;           // location view state
+let pendingFocus = null;  // item id to highlight after navigating
+const app = document.getElementById('app');
+
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
+const getLoc = id => S.locations.find(l => l.id === id);
+const imgUrl = id => IMG.get(id) || ('/api/img/' + encodeURIComponent(id));
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const fmtDate = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+
+/* ---------- Online storage (Cloudflare) ---------- */
+// S (nested locations → items) stays the in-app source of truth. After each change we
+// compare it with what the server last confirmed and send only what differs.
+const hasImg = id => !!id;
+let synced = { locs: new Map(), items: new Map() };   // id -> JSON string the server has
+let syncing = false, syncAgain = false, syncTimer = null, retryTimer = null, syncState = 'ok';
+let dragging = false;
+
+const locJson = (l, i) => JSON.stringify({ name: l.name, photos: l.photos || [], sort: i });
+const itemJson = (it, locId) => JSON.stringify({ locationId: locId, name: it.name, desc: it.desc || '', images: it.images || [], dot: it.dot || null, archived: !!it.archived });
+function flatten() {
+  const locs = new Map(), items = new Map();
+  S.locations.forEach((l, i) => {
+    locs.set(l.id, locJson(l, i));
+    l.items.forEach(it => items.set(it.id, itemJson(it, l.id)));
+  });
+  return { locs, items };
+}
+function isDirty() {
+  const f = flatten();
+  for (const k of ['locs', 'items']) {
+    if (f[k].size !== synced[k].size) return true;
+    for (const [id, j] of f[k]) if (synced[k].get(id) !== j) return true;
+  }
+  return false;
+}
+
+async function apiFetch(path, opts = {}) {
+  const r = await fetch('/api/' + path, { credentials: 'same-origin', ...opts });
+  if (r.status === 401) { showLogin(); throw new Error('login'); }
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r;
+}
+
+function setSync(state) {
+  syncState = state;
+  let p = document.getElementById('syncPill');
+  if (state === 'ok') { if (p) p.remove(); return; }
+  if (!p) { p = document.createElement('div'); p.id = 'syncPill'; document.body.appendChild(p); }
+  p.className = 'sync-pill ' + state;
+  p.textContent = state === 'saving' ? 'Saving…' : '⚠️ Not saved yet — no connection. Retrying…';
+}
+
+function commit() { S.modifiedAt = Date.now(); clearTimeout(syncTimer); setSync('saving'); syncTimer = setTimeout(sync, 300); }
+
+async function sync() {
+  if (syncing) { syncAgain = true; return; }
+  syncing = true; syncAgain = false; clearTimeout(retryTimer);
+  try {
+    const f = flatten(), jobs = [];
+    for (const [id, j] of f.locs) if (synced.locs.get(id) !== j)
+      jobs.push(() => apiFetch('locations/' + id, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: j }).then(() => synced.locs.set(id, j)));
+    for (const [id, j] of f.items) if (synced.items.get(id) !== j)
+      jobs.push(() => apiFetch('items/' + id, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: j }).then(() => synced.items.set(id, j)));
+    for (const id of [...synced.items.keys()]) if (!f.items.has(id))
+      jobs.push(() => apiFetch('items/' + id, { method: 'DELETE' }).then(() => synced.items.delete(id)));
+    for (const id of [...synced.locs.keys()]) if (!f.locs.has(id))
+      jobs.push(() => apiFetch('locations/' + id, { method: 'DELETE' }).then(() => synced.locs.delete(id)));
+    for (let i = 0; i < jobs.length; i += 4) await Promise.all(jobs.slice(i, i + 4).map(j => j()));
+    syncing = false;
+    if (syncAgain || isDirty()) return sync();
+    setSync('ok');
+  } catch (e) {
+    syncing = false;
+    if (e.message === 'login') return;
+    setSync('offline'); retryTimer = setTimeout(sync, 8000);
+  }
+}
+window.addEventListener('online', () => { if (syncState !== 'ok') sync(); });
+window.addEventListener('beforeunload', e => { if (syncState !== 'ok') { e.preventDefault(); e.returnValue = ''; } });
+
+// Pull everyone's latest changes and merge them in (local unsaved edits win).
+async function pull() {
+  const r = await apiFetch('state');
+  const remote = await r.json();
+  const cur0 = flatten();
+  const oldLocs = new Map(S.locations.map(l => [l.id, l]));
+  const oldItems = new Map(S.locations.flatMap(l => l.items.map(it => [it.id, it])));
+  const newSynced = { locs: new Map(), items: new Map() };
+  const locOut = [], itemsByLoc = new Map();
+  const dirtyLoc = id => cur0.locs.has(id) ? cur0.locs.get(id) !== synced.locs.get(id) : synced.locs.has(id);
+  const dirtyItem = id => cur0.items.has(id) ? cur0.items.get(id) !== synced.items.get(id) : synced.items.has(id);
+  let changed = false;
+
+  const remoteLocIds = new Set();
+  remote.locations.forEach((rl, i) => {
+    remoteLocIds.add(rl.id);
+    const rj = locJson(rl, i);
+    if (dirtyLoc(rl.id)) { if (oldLocs.has(rl.id)) locOut.push(oldLocs.get(rl.id)); if (synced.locs.has(rl.id)) newSynced.locs.set(rl.id, synced.locs.get(rl.id)); return; }
+    let l = oldLocs.get(rl.id);
+    if (!l) { l = { id: rl.id, name: rl.name, photos: rl.photos, items: [] }; changed = true; }
+    else if (cur0.locs.get(rl.id) !== rj) { l.name = rl.name; l.photos = rl.photos; changed = true; }
+    locOut.push(l); newSynced.locs.set(rl.id, rj);
+  });
+  S.locations.forEach(l => {
+    if (remoteLocIds.has(l.id)) return;
+    if (!synced.locs.has(l.id) || dirtyLoc(l.id)) { locOut.push(l); if (synced.locs.has(l.id)) newSynced.locs.set(l.id, synced.locs.get(l.id)); }
+    else changed = true; // deleted by someone else
+  });
+
+  const remoteItemIds = new Set();
+  remote.items.forEach(ri => {
+    remoteItemIds.add(ri.id);
+    const rj = itemJson(ri, ri.locationId);
+    let it = oldItems.get(ri.id), locId = ri.locationId;
+    if (dirtyItem(ri.id)) {
+      if (synced.items.has(ri.id)) newSynced.items.set(ri.id, synced.items.get(ri.id));
+      if (!it) return;
+      locId = JSON.parse(cur0.items.get(ri.id)).locationId;
+    } else {
+      if (!it) { it = { id: ri.id }; changed = true; }
+      if (cur0.items.get(ri.id) !== rj) { Object.assign(it, { name: ri.name, desc: ri.desc || '', images: ri.images || [], dot: ri.dot || null, archived: !!ri.archived }); changed = true; }
+      newSynced.items.set(ri.id, rj);
+    }
+    if (!itemsByLoc.has(locId)) itemsByLoc.set(locId, []);
+    itemsByLoc.get(locId).push(it);
+  });
+  for (const [id, j] of cur0.items) {
+    if (remoteItemIds.has(id)) continue;
+    if (!synced.items.has(id) || dirtyItem(id)) {
+      const locId = JSON.parse(j).locationId;
+      if (!itemsByLoc.has(locId)) itemsByLoc.set(locId, []);
+      itemsByLoc.get(locId).push(oldItems.get(id));
+      if (synced.items.has(id)) newSynced.items.set(id, synced.items.get(id));
+    } else changed = true;
+  }
+  locOut.forEach(l => { const list = itemsByLoc.get(l.id) || []; if (list.length !== l.items.length || list.some((x, i) => x !== l.items[i])) changed = true; l.items = list; });
+  S.locations = locOut;
+  synced = newSynced;
+  return changed;
+}
+
+async function refresh() {
+  if (document.hidden || modals.length || dragging || (cur && cur.place) || syncing) return;
+  try {
+    if (await pull()) {
+      if (modals.length) return;
+      if (cur) {
+        const loc = curLoc();
+        if (!loc) { cur = null; go('#/'); return; }
+        const h = app.querySelector('.topbar h1'); if (h) h.textContent = loc.name;
+        const keep = cur.bubble; renderPhotoSec(); renderList(); if (keep) whenImgReady(() => openBubble(keep));
+      } else renderHomeBody();
+    }
+    if (isDirty()) sync();
+  } catch (_) {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+setInterval(refresh, 30000);
+
+/* ---------- Photos ---------- */
+function dataUrlToBlob(d) {
+  const [head, data] = d.split(','); const mime = head.match(/data:([^;]+)/)[1];
+  const bin = atob(data), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return new Blob([u], { type: mime });
+}
+async function uploadImage(id, dataUrl) {
+  const blob = dataUrlToBlob(dataUrl);
+  await apiFetch('img/' + id, { method: 'PUT', headers: { 'content-type': blob.type }, body: blob });
+}
+// Returns the new image id, or null if it couldn't be uploaded.
+async function addImage(dataUrl) {
+  const id = uid(); IMG.set(id, dataUrl);
+  try { await uploadImage(id, dataUrl); return id; }
+  catch (e) { IMG.delete(id); if (e.message !== 'login') toast('⚠️ Couldn’t upload that photo — check your connection and try again'); return null; }
+}
+function removeImages(ids) { ids.forEach(id => { IMG.delete(id); apiFetch('img/' + id, { method: 'DELETE' }).catch(() => {}); }); }
+
+function compress(file, max, q = 0.82) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      let w = img.naturalWidth, h = img.naturalHeight;
+      const s = Math.min(1, max / Math.max(w, h));
+      w = Math.round(w * s); h = Math.round(h * s);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', q));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('bad image')); };
+    img.src = url;
+  });
+}
+
+/* ---------- Modals (Android back button closes the top one) ---------- */
+const modals = []; let ignorePop = 0; let pendingNav = null;
+function openModal(html, { cls = '', overlayCls = '', onClose } = {}) {
+  const ov = document.createElement('div');
+  ov.className = 'overlay ' + overlayCls;
+  ov.innerHTML = `<div class="sheet ${cls}">${html}</div>`;
+  document.body.appendChild(ov);
+  const m = { ov, el: ov.firstElementChild, onClose, pushed: false };
+  modals.push(m);
+  if (ignorePop === 0) { history.pushState({ modal: 1 }, ''); m.pushed = true; } // else pushed once pending "back"s settle
+  ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-close]')) closeModal(m); });
+  return m;
+}
+function closeModal(m = modals[modals.length - 1], fromPop = false) {
+  const i = modals.indexOf(m); if (i < 0) return;
+  modals.splice(i, 1); m.ov.remove();
+  if (m.onClose) m.onClose();
+  if (!fromPop && m.pushed) { ignorePop++; history.back(); }
+}
+window.addEventListener('popstate', () => {
+  if (ignorePop > 0) {
+    ignorePop--;
+    if (ignorePop === 0) modals.forEach(x => { if (!x.pushed) { history.pushState({ modal: 1 }, ''); x.pushed = true; } });
+    if (ignorePop === 0 && pendingNav !== null) { const h = pendingNav; pendingNav = null; location.hash = h; }
+    return;
+  }
+  if (modals.length) closeModal(modals[modals.length - 1], true);
+});
+function go(hash) { if (ignorePop > 0) pendingNav = hash; else location.hash = hash; }
+
+function toast(msg) {
+  document.querySelectorAll('.toast').forEach(t => t.remove());
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 2400);
+}
+
+function confirmDialog({ title, message = '', ok = 'OK', danger = false }) {
+  return new Promise(res => {
+    let done = false;
+    const m = openModal(`<div class="sheet-title">${esc(title)}</div>
+      ${message ? `<p class="muted" style="margin:8px 0 16px">${esc(message)}</p>` : '<div style="height:14px"></div>'}
+      <div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" data-ok>${esc(ok)}</button></div>`,
+      { cls: 'dialog', overlayCls: 'center', onClose: () => { if (!done) res(false); } });
+    m.el.querySelector('[data-ok]').onclick = () => { done = true; closeModal(m); res(true); };
+  });
+}
+
+function promptDialog({ title, message = '', placeholder = '', value = '', ok = 'Save', preview = '', requiredMsg = 'Please enter a name' }) {
+  return new Promise(res => {
+    let done = false;
+    const m = openModal(`<div class="sheet-title" style="margin-bottom:10px">${esc(title)}</div>
+      ${preview ? `<img class="preview" src="${preview}" alt="">` : ''}
+      ${message ? `<p class="muted small" style="margin:0 0 10px">${esc(message)}</p>` : ''}
+      <label class="field"><input data-in maxlength="80" placeholder="${esc(placeholder)}" value="${esc(value)}" enterkeyhint="done"></label>
+      <div class="err" data-err></div>
+      <div class="btn-row"><button class="btn" data-close>Cancel</button><button class="btn primary" data-ok>${esc(ok)}</button></div>`,
+      { cls: 'dialog', overlayCls: 'center', onClose: () => { if (!done) res(null); } });
+    const inp = m.el.querySelector('[data-in]'), err = m.el.querySelector('[data-err]');
+    const submit = () => {
+      const v = inp.value.trim();
+      if (!v) { err.textContent = requiredMsg; inp.focus(); return; }
+      done = true; closeModal(m); res(v);
+    };
+    m.el.querySelector('[data-ok]').onclick = submit;
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+    setTimeout(() => inp.focus(), 60);
+  });
+}
+
+function pickImages(multiple) {
+  return new Promise(res => {
+    const m = openModal(`<div class="sheet-title" style="margin-bottom:6px">Add photo</div>
+      <button class="menu-item" data-a="cam">📷&nbsp; Take a photo</button>
+      <button class="menu-item" data-a="gal">🖼️&nbsp; Choose from gallery</button>
+      <button class="btn block" data-close style="margin-top:10px">Cancel</button>`);
+    m.el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = 'image/*';
+      if (b.dataset.a === 'cam') inp.setAttribute('capture', 'environment');
+      else if (multiple) inp.multiple = true;
+      inp.onchange = () => res([...inp.files]);
+      inp.addEventListener('cancel', () => res([]));
+      inp.click();
+      closeModal(m);
+    });
+  });
+}
+
+function openViewer(ids, idx = 0) {
+  ids = ids.filter(id => hasImg(id)); if (!ids.length) return;
+  const m = openModal(`<div class="viewer-sheet"><img data-img alt="">
+      <button class="v-btn v-x" data-close>✕</button>
+      ${ids.length > 1 ? '<button class="v-btn v-prev" data-p>‹</button><button class="v-btn v-next" data-n>›</button><div class="v-count" data-c></div>' : ''}
+    </div>`, { cls: 'viewer-sheet', overlayCls: 'viewer' });
+  m.el.className = 'viewer-sheet';
+  const img = m.el.querySelector('[data-img]'), c = m.el.querySelector('[data-c]');
+  const show = () => { idx = (idx + ids.length) % ids.length; img.src = imgUrl(ids[idx]); if (c) c.textContent = `${idx + 1} / ${ids.length}`; };
+  show();
+  const p = m.el.querySelector('[data-p]'), n = m.el.querySelector('[data-n]');
+  if (p) { p.onclick = e => { e.stopPropagation(); idx--; show(); }; n.onclick = e => { e.stopPropagation(); idx++; show(); }; }
+  let sx = null;
+  m.el.addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
+  m.el.addEventListener('touchend', e => {
+    if (sx === null || ids.length < 2) return;
+    const dx = e.changedTouches[0].clientX - sx; sx = null;
+    if (Math.abs(dx) > 50) { idx += dx < 0 ? 1 : -1; show(); }
+  });
+}
+
+/* ---------- Routing ---------- */
+function route() {
+  closeBubble();
+  const m = (location.hash || '').match(/^#\/loc\/(.+)$/);
+  if (m) { const loc = getLoc(decodeURIComponent(m[1])); if (loc) { renderLocation(loc); return; } }
+  cur = null; renderHome();
+}
+window.addEventListener('hashchange', route);
+
+/* ---------- Home ---------- */
+function renderHome() {
+  app.innerHTML = `
+    <div class="topbar"><h1>🏠 Home Inventory</h1><button class="iconbtn" id="menuBtn" aria-label="Menu">⋯</button></div>
+    <div class="search"><span class="s-icon">🔍</span><input id="q" type="text" enterkeyhint="search" autocomplete="off" placeholder="Search all items…" value="${esc(homeQuery)}"><button class="iconbtn s-clear" id="qClear" ${homeQuery ? '' : 'hidden'} aria-label="Clear">✕</button></div>
+    <div id="homeBody"></div>
+    <button class="fab" id="addLoc">＋ Location</button>`;
+  const q = app.querySelector('#q'), qc = app.querySelector('#qClear');
+  q.addEventListener('input', () => { homeQuery = q.value; qc.hidden = !homeQuery; renderHomeBody(); });
+  qc.onclick = () => { homeQuery = ''; q.value = ''; qc.hidden = true; renderHomeBody(); q.focus(); };
+  app.querySelector('#addLoc').onclick = addLocation;
+  app.querySelector('#menuBtn').onclick = openBackupMenu;
+  renderHomeBody();
+}
+
+function renderHomeBody() {
+  const body = app.querySelector('#homeBody'); if (!body) return;
+  const q = homeQuery.trim().toLowerCase();
+  if (q) {
+    const locHits = S.locations.filter(l => l.name.toLowerCase().includes(q));
+    const hits = [];
+    S.locations.forEach(loc => loc.items.forEach(it => {
+      if (it.name.toLowerCase().includes(q) || (it.desc || '').toLowerCase().includes(q)) hits.push({ loc, it });
+    }));
+    hits.sort((a, b) => (a.it.archived - b.it.archived) || byName(a.it, b.it));
+    if (!locHits.length && !hits.length) { body.innerHTML = `<div class="empty"><div class="big">🔎</div>Nothing matches “${esc(homeQuery.trim())}”.</div>`; return; }
+    body.innerHTML = `
+      ${locHits.length ? `<div class="section-label">Locations</div><div class="list">${locHits.map(l => `
+        <button class="row" data-loc="${l.id}"><div class="thumb" style="${coverStyle(l)}">${l.photos.length ? '' : '🗄️'}</div>
+        <div class="t"><div class="n">${esc(l.name)}</div><div class="d">${plural(activeCount(l), 'item')}</div></div></button>`).join('')}</div>` : ''}
+      ${hits.length ? `<div class="section-label">Items</div><div class="list">${hits.map(({ loc, it }) => {
+        const ph = it.dot && loc.photos.find(p => p.id === it.dot.photoId);
+        return `<button class="row" data-loc="${loc.id}" data-item="${it.id}">${thumbHtml(it)}
+          <div class="t"><div class="n">${esc(it.name)}${it.archived ? '<span class="tag">Archived</span>' : ''}</div>
+          <div class="d">in ${esc(loc.name)}${ph && !it.archived ? ' · 📍 ' + esc(ph.name) : ''}</div></div></button>`;
+      }).join('')}</div>` : ''}`;
+  } else if (!S.locations.length) {
+    body.innerHTML = `<div class="empty"><div class="big">🗄️</div><b>No locations yet</b><br>Tap <b>＋ Location</b> to add your first one — e.g. Gift cupboard.</div>`;
+  } else {
+    body.innerHTML = `<div class="grid">${S.locations.map(l => `
+      <button class="loc-card" data-loc="${l.id}"><div class="cover" style="${coverStyle(l)}">${l.photos.length ? '' : '🗄️'}</div>
+      <div class="meta"><div class="name">${esc(l.name)}</div><div class="count">${plural(activeCount(l), 'item')}</div></div></button>`).join('')}</div>`;
+  }
+  body.onclick = e => {
+    const b = e.target.closest('[data-loc]'); if (!b) return;
+    if (b.dataset.item) pendingFocus = b.dataset.item;
+    go('#/loc/' + b.dataset.loc);
+  };
+}
+const activeCount = l => l.items.filter(i => !i.archived).length;
+const coverStyle = l => l.photos.length && hasImg(l.photos[0].imageId) ? `background-image:url('${imgUrl(l.photos[0].imageId)}')` : '';
+const thumbHtml = it => it.images && it.images.length && hasImg(it.images[0])
+  ? `<div class="thumb" style="background-image:url('${imgUrl(it.images[0])}')"></div>` : `<div class="thumb">📦</div>`;
+
+async function addLocation() {
+  const name = await promptDialog({ title: 'New location', placeholder: 'e.g. Gift cupboard', ok: 'Create' });
+  if (!name) return;
+  const loc = { id: uid(), name, photos: [], items: [] };
+  S.locations.push(loc); commit();
+  go('#/loc/' + loc.id);
+}
+
+/* ---------- Location ---------- */
+function renderLocation(loc) {
+  if (!cur || cur.locId !== loc.id) cur = { locId: loc.id, photoId: null, showArchived: false };
+  cur.place = null; cur.bubble = null;
+  if (!loc.photos.find(p => p.id === cur.photoId)) cur.photoId = loc.photos[0]?.id || null;
+  app.innerHTML = `
+    <div class="topbar"><button class="iconbtn" id="back" aria-label="Back">←</button><h1>${esc(loc.name)}</h1><button class="iconbtn" id="locMenu" aria-label="Location options">⋯</button></div>
+    <div id="photoSec"></div><div id="listSec"></div>
+    <button class="fab" id="addItem">＋ Item</button>`;
+  app.querySelector('#back').onclick = () => go('#/');
+  app.querySelector('#locMenu').onclick = () => openLocMenu(loc);
+  app.querySelector('#addItem').onclick = () => openItemForm(loc, null, null);
+  renderPhotoSec(); renderList();
+  window.scrollTo(0, 0);
+  if (pendingFocus) { const id = pendingFocus; pendingFocus = null; setTimeout(() => focusItem(id), 50); }
+}
+const curLoc = () => cur && getLoc(cur.locId);
+const curPhoto = () => { const l = curLoc(); return l && l.photos.find(p => p.id === cur.photoId); };
+
+function renderPhotoSec() {
+  const loc = curLoc(), sec = app.querySelector('#photoSec'); if (!loc || !sec) return;
+  cur.bubble = null;
+  if (!loc.photos.length) {
+    sec.innerHTML = `<button class="photo-empty" id="firstPhoto"><div class="big">📷</div><b>Add a photo of this space</b><br><span class="small">You can add several — one per shelf or angle — and drop dots on them to mark where things are.</span></button>`;
+    sec.querySelector('#firstPhoto').onclick = () => addLocationPhotos(loc);
+    return;
+  }
+  const ph = curPhoto();
+  const dotted = loc.items.filter(i => !i.archived && i.dot && i.dot.photoId === ph.id);
+  const target = cur.place && cur.place.itemId ? loc.items.find(i => i.id === cur.place.itemId) : null;
+  sec.innerHTML = `
+    <div class="photo-tabs">${loc.photos.map(p => `<button class="chip ${p.id === ph.id ? 'active' : ''}" data-ph="${p.id}">${esc(p.name)}</button>`).join('')}
+      <button class="chip add" id="addPhoto">＋ Photo</button></div>
+    <div class="stage ${cur.place ? 'placing' : ''}" id="stage"><img id="stageImg" src="${imgUrl(ph.imageId)}" alt="${esc(ph.name)}" draggable="false">
+      ${dotted.map(i => `<button class="dot" data-id="${i.id}" style="left:${i.dot.x}%;top:${i.dot.y}%" aria-label="${esc(i.name)}"></button>`).join('')}
+    </div>
+    <div class="stage-bar">${cur.place
+      ? `<div class="place-banner">👆 Tap the photo where ${target ? `<b>${esc(target.name)}</b> is` : 'the item is'}</div><button class="btn small" id="cancelPlace">Cancel</button>`
+      : `<span class="pname">${esc(ph.name)} · ${plural(dotted.length, 'dot')}</span><button class="btn small" id="addDot">📍 Add dot</button><button class="iconbtn" id="photoMenu" aria-label="Photo options">⋯</button>`}
+    </div>`;
+  sec.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { cur.photoId = b.dataset.ph; renderPhotoSec(); });
+  sec.querySelector('#addPhoto').onclick = () => addLocationPhotos(loc);
+  const ap = sec.querySelector('#addDot'); if (ap) ap.onclick = () => { cur.place = { itemId: null }; renderPhotoSec(); };
+  const cp = sec.querySelector('#cancelPlace'); if (cp) cp.onclick = () => { cur.place = null; renderPhotoSec(); };
+  const pm = sec.querySelector('#photoMenu'); if (pm) pm.onclick = () => openPhotoMenu(loc, ph);
+  const img = sec.querySelector('#stageImg');
+  img.addEventListener('click', e => {
+    if (!cur.place) return;
+    const r = img.getBoundingClientRect();
+    const x = clamp((e.clientX - r.left) / r.width * 100, 0, 100), y = clamp((e.clientY - r.top) / r.height * 100, 0, 100);
+    handlePlace(loc, ph, +x.toFixed(2), +y.toFixed(2));
+  });
+  img.addEventListener('contextmenu', e => e.preventDefault());
+  sec.querySelectorAll('.dot').forEach(wireDot);
+}
+
+function wireDot(el) {
+  let sx = 0, sy = 0, down = false, drag = false, nx = 0, ny = 0;
+  const id = el.dataset.id;
+  el.addEventListener('pointerdown', e => {
+    e.stopPropagation(); if (cur.place) return;
+    down = true; drag = false; sx = e.clientX; sy = e.clientY;
+    try { el.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  el.addEventListener('pointermove', e => {
+    if (!down) return;
+    if (!drag && Math.hypot(e.clientX - sx, e.clientY - sy) > 8) { drag = true; dragging = true; closeBubble(); el.classList.add('dragging'); }
+    if (drag) {
+      const r = document.getElementById('stageImg').getBoundingClientRect();
+      nx = clamp((e.clientX - r.left) / r.width * 100, 0, 100); ny = clamp((e.clientY - r.top) / r.height * 100, 0, 100);
+      el.style.left = nx + '%'; el.style.top = ny + '%';
+    }
+  });
+  el.addEventListener('pointerup', () => {
+    if (!down) return; down = false; dragging = false; el.classList.remove('dragging');
+    const it = curLoc().items.find(i => i.id === id); if (!it) return;
+    if (drag) { it.dot.x = +nx.toFixed(2); it.dot.y = +ny.toFixed(2); commit(); toast('Dot moved'); }
+    else toggleBubble(id);
+  });
+  el.addEventListener('pointercancel', () => { dragging = false; if (down && drag) { down = false; renderPhotoSec(); } down = false; });
+  el.addEventListener('click', e => e.stopPropagation());
+}
+
+function toggleBubble(id) { if (cur.bubble === id) closeBubble(); else openBubble(id); }
+function closeBubble() {
+  document.querySelectorAll('.bubble').forEach(b => b.remove());
+  document.querySelectorAll('.dot.active').forEach(d => d.classList.remove('active'));
+  if (cur) cur.bubble = null;
+}
+function openBubble(id) {
+  closeBubble();
+  const loc = curLoc(), it = loc && loc.items.find(i => i.id === id);
+  const stage = document.getElementById('stage'), dot = stage && stage.querySelector(`.dot[data-id="${id}"]`);
+  if (!it || !dot) return;
+  cur.bubble = id; dot.classList.add('active');
+  const b = document.createElement('div'); b.className = 'bubble';
+  const imgs = (it.images || []).filter(x => hasImg(x));
+  b.innerHTML = `<button class="iconbtn b-x" aria-label="Close">✕</button>
+    <div class="b-name">${esc(it.name)}</div>
+    ${it.desc ? `<div class="b-desc">${esc(it.desc)}</div>` : ''}
+    ${imgs.length ? `<div class="b-imgs">${imgs.map((x, i) => `<button data-i="${i}" style="background-image:url('${imgUrl(x)}')" aria-label="Photo ${i + 1}"></button>`).join('')}</div>` : ''}
+    <div class="b-actions"><button class="btn small" data-det>Details</button><button class="btn small" data-edit>Edit</button></div>`;
+  stage.appendChild(b);
+  b.querySelector('.b-x').onclick = closeBubble;
+  b.querySelectorAll('[data-i]').forEach(x => x.onclick = () => openViewer(imgs, +x.dataset.i));
+  b.querySelector('[data-det]').onclick = () => openItemDetail(loc, it);
+  b.querySelector('[data-edit]').onclick = () => openItemForm(loc, it, null);
+  const sw = stage.clientWidth, sh = stage.clientHeight, dx = it.dot.x / 100 * sw, dy = it.dot.y / 100 * sh;
+  const bw = b.offsetWidth, bh = b.offsetHeight;
+  b.style.left = clamp(dx - bw / 2, 0, sw - bw) + 'px';
+  b.style.top = (dy - bh - 22 >= -10 ? dy - bh - 22 : dy + 22) + 'px';
+}
+document.addEventListener('pointerdown', e => {
+  if (cur && cur.bubble && !e.target.closest('.bubble, .dot')) closeBubble();
+});
+
+function whenImgReady(cb) {
+  const img = document.getElementById('stageImg'); if (!img) return cb();
+  if (img.complete && img.naturalWidth) cb(); else img.addEventListener('load', cb, { once: true });
+}
+
+function focusItem(id) {
+  const loc = curLoc(), it = loc && loc.items.find(i => i.id === id); if (!it) return;
+  if (!it.archived && it.dot && loc.photos.find(p => p.id === it.dot.photoId)) {
+    if (cur.photoId !== it.dot.photoId || cur.place) { cur.photoId = it.dot.photoId; cur.place = null; renderPhotoSec(); }
+    whenImgReady(() => {
+      const dot = document.querySelector(`.dot[data-id="${id}"]`); if (!dot) return;
+      dot.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      dot.classList.remove('pulse'); void dot.offsetWidth; dot.classList.add('pulse');
+      setTimeout(() => openBubble(id), 350);
+    });
+  } else openItemDetail(loc, it);
+}
+
+function renderList() {
+  const loc = curLoc(), sec = app.querySelector('#listSec'); if (!loc || !sec) return;
+  const active = loc.items.filter(i => !i.archived).sort(byName);
+  const arch = loc.items.filter(i => i.archived).sort(byName);
+  const row = it => {
+    const ph = !it.archived && it.dot && loc.photos.find(p => p.id === it.dot.photoId);
+    return `<button class="row" data-item="${it.id}">${thumbHtml(it)}
+      <div class="t"><div class="n">${esc(it.name)}</div>${it.desc ? `<div class="d">${esc(it.desc)}</div>` : ''}</div>
+      ${ph ? `<span class="pin">📍 ${esc(ph.name)}</span>`
+        : (!it.archived && loc.photos.length ? `<span class="pin place" data-placeitem="${it.id}" role="button" aria-label="Place dot for ${esc(it.name)}">＋📍 Place</span>` : '')}</button>`;
+  };
+  sec.innerHTML = `
+    <div class="list-head"><h2>Items</h2><span class="muted">${active.length}</span></div>
+    ${active.length ? `<div class="list">${active.map(row).join('')}</div>`
+      : `<div class="empty" style="padding:24px">No items yet. Tap <b>＋ Item</b>, or <b>📍 Add dot</b> on a photo.</div>`}
+    ${arch.length ? `<button class="arch-toggle" id="archToggle">${cur.showArchived ? '▾' : '▸'} Archived (${arch.length})</button>
+      ${cur.showArchived ? `<div class="list archived">${arch.map(row).join('')}</div>` : ''}` : ''}`;
+  sec.onclick = e => {
+    if (e.target.closest('#archToggle')) { cur.showArchived = !cur.showArchived; renderList(); return; }
+    const pi = e.target.closest('[data-placeitem]'); if (pi) { startPlace(pi.dataset.placeitem); return; }
+    const r = e.target.closest('[data-item]'); if (r) focusItem(r.dataset.item);
+  };
+}
+
+function startPlace(itemId) {
+  const loc = curLoc(), it = loc && loc.items.find(i => i.id === itemId);
+  if (!it || !loc.photos.length) return;
+  closeBubble();
+  if (it.dot && loc.photos.find(p => p.id === it.dot.photoId)) cur.photoId = it.dot.photoId;
+  cur.place = { itemId };
+  renderPhotoSec();
+  document.getElementById('stage').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  toast(loc.photos.length > 1 ? 'Pick the right photo tab, then tap where it is' : 'Tap the photo where it is');
+}
+
+function moveItem(loc, it) {
+  const others = S.locations.filter(l => l !== loc);
+  const m = openModal(`<div class="sheet-head"><div class="sheet-title">Move “${esc(it.name)}” to…</div><button class="iconbtn" data-close aria-label="Close">✕</button></div>
+    ${it.dot ? '<p class="muted small" style="margin:0 0 10px">Its dot stays behind (it belongs to this location\'s photo) — you can place a new one in the new location.</p>' : ''}
+    <div class="list" style="margin:0">${others.map(l => `<button class="row" data-to="${l.id}"><div class="thumb" style="${coverStyle(l)}">${l.photos.length ? '' : '🗄️'}</div>
+      <div class="t"><div class="n">${esc(l.name)}</div><div class="d">${plural(activeCount(l), 'item')}</div></div></button>`).join('')}</div>`);
+  m.el.querySelectorAll('[data-to]').forEach(b => b.onclick = () => {
+    const to = getLoc(b.dataset.to); if (!to) return;
+    loc.items = loc.items.filter(i => i !== it);
+    it.dot = null; to.items.push(it); commit();
+    closeModal(m); renderPhotoSec(); renderList();
+    toast(`Moved to ${to.name}`);
+  });
+}
+
+function handlePlace(loc, ph, x, y) {
+  const targetId = cur.place && cur.place.itemId;
+  if (targetId) {
+    const it = loc.items.find(i => i.id === targetId);
+    if (it) { it.dot = { photoId: ph.id, x, y }; commit(); }
+    cur.place = null; renderPhotoSec(); renderList();
+    if (it) whenImgReady(() => openBubble(it.id));
+    return;
+  }
+  const undotted = loc.items.filter(i => !i.archived && !(i.dot && loc.photos.find(p => p.id === i.dot.photoId))).sort(byName);
+  const m = openModal(`<div class="sheet-head"><div class="sheet-title">What's here?</div><button class="iconbtn" data-close aria-label="Close">✕</button></div>
+    <button class="btn primary block" data-new>＋ New item here</button>
+    ${undotted.length ? `<div class="section-label" style="margin:18px 0 8px">Or mark an item already in the list</div>
+      <div class="list" style="margin:0">${undotted.map(it => `<button class="row" data-item="${it.id}">${thumbHtml(it)}<div class="t"><div class="n">${esc(it.name)}</div></div></button>`).join('')}</div>` : ''}`);
+  m.el.querySelector('[data-new]').onclick = () => { closeModal(m); openItemForm(loc, null, { photoId: ph.id, x, y }); };
+  m.el.querySelectorAll('[data-item]').forEach(b => b.onclick = () => {
+    const it = loc.items.find(i => i.id === b.dataset.item);
+    it.dot = { photoId: ph.id, x, y }; commit(); closeModal(m);
+    cur.place = null; renderPhotoSec(); renderList(); whenImgReady(() => openBubble(it.id));
+  });
+}
+
+/* ---------- Items ---------- */
+function openItemDetail(loc, it) {
+  closeBubble();
+  const imgs = (it.images || []).filter(x => hasImg(x));
+  const ph = it.dot && loc.photos.find(p => p.id === it.dot.photoId);
+  const m = openModal(`
+    <div class="sheet-head"><div class="sheet-title">${esc(it.name)}${it.archived ? '<span class="tag">Archived</span>' : ''}</div><button class="iconbtn" data-close aria-label="Close">✕</button></div>
+    ${it.desc ? `<p class="detail-desc">${esc(it.desc)}</p>` : ''}
+    ${imgs.length ? `<div class="pgrid">${imgs.map((x, i) => `<button class="pg" data-i="${i}" style="background-image:url('${imgUrl(x)}')"></button>`).join('')}</div>` : ''}
+    ${!it.archived ? (ph
+      ? `<div class="info-line"><span>📍 Marked on “${esc(ph.name)}”</span><button class="btn small" data-place>Move dot</button><button class="btn small" data-rmdot>Remove</button></div>`
+      : (loc.photos.length ? `<button class="btn block" data-place style="margin:14px 0;background:var(--ink);color:#fff">📍 Place dot on photo</button>` : '<div style="height:14px"></div>'))
+      : '<div style="height:14px"></div>'}
+    <button class="btn primary block" data-edit>Edit</button>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="btn" data-arch>${it.archived ? '↩︎ Restore' : '🗃️ Archive'}</button>
+      <button class="btn danger" data-del>Delete</button>
+    </div>
+    ${S.locations.length > 1 ? '<button class="btn block" data-move style="margin-top:10px">↪︎ Move to another location</button>' : ''}`);
+  const mv = m.el.querySelector('[data-move]');
+  if (mv) mv.onclick = () => { closeModal(m); moveItem(loc, it); };
+  m.el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => openViewer(imgs, +b.dataset.i));
+  m.el.querySelector('[data-edit]').onclick = () => { closeModal(m); openItemForm(loc, it, null); };
+  const rd = m.el.querySelector('[data-rmdot]');
+  if (rd) rd.onclick = () => { it.dot = null; commit(); closeModal(m); renderPhotoSec(); renderList(); toast('Dot removed'); };
+  const pl = m.el.querySelector('[data-place]');
+  if (pl) pl.onclick = () => { closeModal(m); startPlace(it.id); };
+  m.el.querySelector('[data-arch]').onclick = () => {
+    it.archived = !it.archived; commit(); closeModal(m); renderPhotoSec(); renderList();
+    toast(it.archived ? 'Archived — find it under “Archived” at the bottom' : 'Restored');
+  };
+  m.el.querySelector('[data-del]').onclick = async () => {
+    closeModal(m);
+    if (!(await confirmDialog({ title: `Delete “${it.name}”?`, message: 'This permanently removes the item and its photos. (To keep a record, use Archive instead.)', ok: 'Delete', danger: true }))) return;
+    loc.items = loc.items.filter(i => i !== it); removeImages(it.images || []); commit();
+    renderPhotoSec(); renderList(); toast('Item deleted');
+  };
+}
+
+function openItemForm(loc, item, pendingDot) {
+  closeBubble();
+  let images = item ? [...(item.images || [])].filter(x => hasImg(x)) : [];
+  const added = [], removed = [];
+  let saved = false;
+  const dotPhoto = pendingDot && loc.photos.find(p => p.id === pendingDot.photoId);
+  const m = openModal(`
+    <div class="sheet-head"><div class="sheet-title">${item ? 'Edit item' : 'New item'}</div><button class="iconbtn" data-close aria-label="Close">✕</button></div>
+    ${dotPhoto ? `<div class="info-line" style="margin-top:0"><span>📍 Will be marked on “${esc(dotPhoto.name)}”</span></div>` : ''}
+    <label class="field"><span>Name *</span><input data-name maxlength="120" value="${esc(item ? item.name : '')}" placeholder="e.g. Blue gift box" enterkeyhint="next"></label>
+    <div class="err" data-err></div>
+    <label class="field"><span>Description</span><textarea data-desc rows="3" placeholder="Optional">${esc(item ? item.desc : '')}</textarea></label>
+    <div class="field"><span>Photos</span><div class="pgrid" data-photos></div></div>
+    <div class="btn-row" style="margin-top:18px"><button class="btn" data-close>Cancel</button><button class="btn primary" data-save>Save</button></div>`,
+    { onClose: () => { if (!saved) removeImages(added); } });
+  const grid = m.el.querySelector('[data-photos]');
+  const drawPhotos = () => {
+    grid.innerHTML = images.map((x, i) => `<div class="pg" data-i="${i}" style="background-image:url('${imgUrl(x)}')"><button class="x" data-rm="${i}" aria-label="Remove photo">✕</button></div>`).join('')
+      + `<button class="pg add" data-add aria-label="Add photo">＋</button>`;
+  };
+  drawPhotos();
+  grid.onclick = async e => {
+    const rm = e.target.closest('[data-rm]');
+    if (rm) { removed.push(images[+rm.dataset.rm]); images.splice(+rm.dataset.rm, 1); drawPhotos(); return; }
+    if (e.target.closest('[data-add]')) {
+      const files = await pickImages(true);
+      for (const f of files) {
+        try { const id = await addImage(await compress(f, 1400)); if (id) { added.push(id); images.push(id); } }
+        catch (_) { toast('Could not read that image'); }
+      }
+      drawPhotos(); return;
+    }
+    const pg = e.target.closest('[data-i]'); if (pg) openViewer(images, +pg.dataset.i);
+  };
+  const nameIn = m.el.querySelector('[data-name]'), err = m.el.querySelector('[data-err]');
+  nameIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); m.el.querySelector('[data-desc]').focus(); } });
+  m.el.querySelector('[data-save]').onclick = () => {
+    const name = nameIn.value.trim();
+    if (!name) { err.textContent = 'Name is required'; nameIn.focus(); return; }
+    const desc = m.el.querySelector('[data-desc]').value.trim();
+    let it = item;
+    if (it) { it.name = name; it.desc = desc; it.images = images; }
+    else { it = { id: uid(), name, desc, images, dot: pendingDot || null, archived: false }; loc.items.push(it); }
+    removeImages(removed.filter(x => !images.includes(x)));
+    saved = true; commit(); closeModal(m);
+    if (cur) cur.place = null;
+    renderPhotoSec(); renderList();
+    toast(item ? 'Saved' : 'Item added');
+    if (it.dot && !it.archived && cur && cur.photoId === it.dot.photoId) whenImgReady(() => openBubble(it.id));
+  };
+  if (!item) setTimeout(() => nameIn.focus(), 80);
+}
+
+/* ---------- Location & photo management ---------- */
+async function addLocationPhotos(loc) {
+  const files = await pickImages(true);
+  let last = null;
+  for (const f of files) {
+    let data;
+    try { data = await compress(f, 1600); } catch (_) { toast('Could not read that image'); continue; }
+    const name = await promptDialog({ title: 'Name this photo', message: 'e.g. Top shelf, Left side, Doors open', placeholder: 'Photo name', ok: 'Save photo', preview: data, requiredMsg: 'Each photo needs a name' });
+    if (!name) continue;
+    const imageId = await addImage(data);
+    if (!imageId) continue;
+    const p = { id: uid(), name, imageId };
+    loc.photos.push(p); last = p; commit();
+  }
+  if (last && cur && cur.locId === loc.id) { cur.photoId = last.id; cur.place = null; renderPhotoSec(); renderList(); }
+}
+
+function openPhotoMenu(loc, ph) {
+  const n = loc.items.filter(i => i.dot && i.dot.photoId === ph.id).length;
+  const m = openModal(`<div class="sheet-title" style="margin-bottom:6px">Photo: ${esc(ph.name)}</div>
+    <button class="menu-item" data-a="view">🔍&nbsp; View full screen</button>
+    <button class="menu-item" data-a="rename">✏️&nbsp; Rename photo</button>
+    <button class="menu-item danger" data-a="delete">🗑️&nbsp; Delete photo</button>
+    <button class="btn block" data-close style="margin-top:10px">Close</button>`);
+  m.el.querySelector('[data-a="view"]').onclick = () => { closeModal(m); openViewer([ph.imageId]); };
+  m.el.querySelector('[data-a="rename"]').onclick = async () => {
+    closeModal(m);
+    const name = await promptDialog({ title: 'Rename photo', value: ph.name, requiredMsg: 'Each photo needs a name' });
+    if (name) { ph.name = name; commit(); renderPhotoSec(); renderList(); }
+  };
+  m.el.querySelector('[data-a="delete"]').onclick = async () => {
+    closeModal(m);
+    const ok = await confirmDialog({ title: `Delete photo “${ph.name}”?`, message: n ? `${plural(n, 'dot')} on this photo will be removed. The items stay in the list.` : 'The items in this location are not affected.', ok: 'Delete', danger: true });
+    if (!ok) return;
+    loc.items.forEach(i => { if (i.dot && i.dot.photoId === ph.id) i.dot = null; });
+    loc.photos = loc.photos.filter(p => p !== ph); removeImages([ph.imageId]); commit();
+    cur.photoId = loc.photos[0]?.id || null; renderPhotoSec(); renderList();
+  };
+}
+
+function openLocMenu(loc) {
+  const m = openModal(`<div class="sheet-title" style="margin-bottom:6px">${esc(loc.name)}</div>
+    <button class="menu-item" data-a="photo">📷&nbsp; Add photo</button>
+    <button class="menu-item" data-a="rename">✏️&nbsp; Rename location</button>
+    <button class="menu-item danger" data-a="delete">🗑️&nbsp; Delete location</button>
+    <button class="btn block" data-close style="margin-top:10px">Close</button>`);
+  m.el.querySelector('[data-a="photo"]').onclick = () => { closeModal(m); addLocationPhotos(loc); };
+  m.el.querySelector('[data-a="rename"]').onclick = async () => {
+    closeModal(m);
+    const name = await promptDialog({ title: 'Rename location', value: loc.name });
+    if (name) { loc.name = name; commit(); app.querySelector('.topbar h1').textContent = name; }
+  };
+  m.el.querySelector('[data-a="delete"]').onclick = async () => {
+    closeModal(m);
+    const ok = await confirmDialog({ title: `Delete “${loc.name}”?`, message: `This permanently deletes ${plural(loc.items.length, 'item')} and ${plural(loc.photos.length, 'photo')} in it.`, ok: 'Delete location', danger: true });
+    if (!ok) return;
+    removeImages([...loc.photos.map(p => p.imageId), ...loc.items.flatMap(i => i.images || [])]);
+    S.locations = S.locations.filter(l => l !== loc); commit();
+    go('#/'); toast('Location deleted');
+  };
+}
+
+/* ---------- Import, export, log out ---------- */
+function fmtBytes(n) { return n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.round(n / 1e3) + ' KB'; }
+function openBackupMenu() {
+  const nLoc = S.locations.length, nItems = S.locations.reduce((a, l) => a + l.items.length, 0);
+  const m = openModal(`<div class="sheet-head"><div class="sheet-title">Menu</div><button class="iconbtn" data-close aria-label="Close">✕</button></div>
+    <p class="muted small" style="margin:0 0 8px">${plural(nLoc, 'location')}, ${plural(nItems, 'item')} — saved online and shared with everyone who has the family password.</p>
+    <button class="menu-item" data-a="refresh">🔄&nbsp; Check for others' changes</button>
+    <button class="menu-item" data-a="import">📥&nbsp; Import from a backup / old file</button>
+    <button class="menu-item" data-a="export">💾&nbsp; Download a full copy</button>
+    <button class="menu-item danger" data-a="logout">🚪&nbsp; Log out on this phone</button>`);
+  m.el.querySelector('[data-a="refresh"]').onclick = async () => { closeModal(m); setTimeout(async () => { await refresh(); toast('Up to date'); }, 50); };
+  m.el.querySelector('[data-a="export"]').onclick = () => { closeModal(m); exportCopy(); };
+  m.el.querySelector('[data-a="logout"]').onclick = async () => {
+    closeModal(m);
+    if (!(await confirmDialog({ title: 'Log out on this phone?', message: 'Your items stay saved online. You’ll need the family password to get back in.', ok: 'Log out' }))) return;
+    await fetch('/api/logout', { method: 'POST' }).catch(() => {}); location.reload();
+  };
+  m.el.querySelector('[data-a="import"]').onclick = () => {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.html,.htm,.json,text/html,application/json';
+    inp.onchange = async () => { const f = inp.files[0]; if (!f) return; closeModal(m); importFile(f); };
+    inp.click();
+  };
+}
+
+async function importFile(f) {
+  let payload;
+  try {
+    const t = await f.text();
+    if (t.trim().startsWith('{')) payload = JSON.parse(t);
+    else { const s = t.indexOf(EMBED_OPEN), e = t.indexOf(SCRIPT_CLOSE, s); payload = JSON.parse(t.slice(s + EMBED_OPEN.length, e)); }
+    if (!payload || !payload.state || !Array.isArray(payload.state.locations)) throw 0;
+  } catch (_) { toast('That file isn’t a Home Inventory backup'); return; }
+  const locs = payload.state.locations, nItems = locs.reduce((a, l) => a + l.items.length, 0);
+  const ok = await confirmDialog({ title: 'Import this backup?', message: `${plural(locs.length, 'location')}, ${plural(nItems, 'item')}. They’re added to what’s already here (anything imported before gets updated, not duplicated).`, ok: 'Import' });
+  if (!ok) return;
+  const imgs = Object.entries(payload.images || {});
+  let done = 0, failed = 0;
+  const showProg = () => toast(`Uploading photos ${done}/${imgs.length}…`);
+  if (imgs.length) showProg();
+  for (let i = 0; i < imgs.length; i += 3) {
+    await Promise.all(imgs.slice(i, i + 3).map(async ([id, d]) => {
+      try { await uploadImage(id, d); } catch (_) { failed++; }
+      done++;
+    }));
+    showProg();
+  }
+  for (const l of locs) {
+    const copy = { id: l.id, name: l.name, photos: l.photos || [], items: (l.items || []).map(it => ({ id: it.id, name: it.name, desc: it.desc || '', images: it.images || [], dot: it.dot || null, archived: !!it.archived })) };
+    const i = S.locations.findIndex(x => x.id === l.id);
+    if (i >= 0) S.locations[i] = copy; else S.locations.push(copy);
+  }
+  commit(); route();
+  toast(failed ? `Imported, but ${plural(failed, 'photo')} failed to upload — try importing again` : 'Import complete');
+}
+
+async function exportCopy() {
+  toast('Preparing your copy…');
+  const ids = new Set();
+  S.locations.forEach(l => { l.photos.forEach(p => ids.add(p.imageId)); l.items.forEach(i => (i.images || []).forEach(x => ids.add(x))); });
+  const images = {};
+  for (const id of ids) {
+    try {
+      const b = await (await apiFetch('img/' + id)).blob();
+      images[id] = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
+    } catch (_) {}
+  }
+  const json = JSON.stringify({ app: 'home-inventory', version: 1, savedAt: Date.now(), state: { locations: S.locations }, images });
+  const d = new Date(), pad = n => String(n).padStart(2, '0');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+  a.download = `Home Inventory ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  toast(`Copy downloaded (${fmtBytes(json.length)})`);
+}
+
+/* ---------- Login ---------- */
+let loginShown = false;
+function showLogin() {
+  if (loginShown) return; loginShown = true;
+  while (modals.length) { const m = modals.pop(); m.ov.remove(); }
+  app.innerHTML = `<div class="login"><div class="big">🏠</div><h1>Home Inventory</h1>
+    <p class="muted">Enter the family password</p>
+    <form id="loginForm"><input id="pw" type="password" autocomplete="current-password" placeholder="Password" required>
+    <div class="err" id="pwErr"></div><button class="btn primary block" type="submit">Open</button></form></div>`;
+  const form = app.querySelector('#loginForm'), pw = app.querySelector('#pw'), err = app.querySelector('#pwErr');
+  setTimeout(() => pw.focus(), 50);
+  form.onsubmit = async e => {
+    e.preventDefault(); err.textContent = '';
+    const btn = form.querySelector('button'); btn.disabled = true; btn.textContent = 'Checking…';
+    try {
+      const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: pw.value }) });
+      if (r.ok) { loginShown = false; start(); return; }
+      err.textContent = r.status === 401 ? 'Wrong password' : 'Something went wrong — try again';
+    } catch (_) { err.textContent = 'No connection — try again'; }
+    btn.disabled = false; btn.textContent = 'Open';
+  };
+}
+
+/* ---------- Start ---------- */
+async function start() {
+  app.innerHTML = '<div class="empty"><div class="big">🏠</div>Loading…</div>';
+  try { await pull(); }
+  catch (e) {
+    if (e.message === 'login') return;
+    app.innerHTML = `<div class="empty"><div class="big">📡</div>Couldn’t reach the inventory.<br>Check your connection.<br><br><button class="btn primary" onclick="start()">Try again</button></div>`;
+    return;
+  }
+  route();
+}
+start();
+</script>
+</body>
+</html>

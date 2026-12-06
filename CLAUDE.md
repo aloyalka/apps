@@ -34,3 +34,7 @@ This repo holds all of Anshuman's Android apps (phone and Fire TV). GitHub Actio
 ## Fire TV notes
 - Fire OS 7 is Android 9 (API 28). Vega OS devices (version 1.x) can't sideload apps.
 - Install on the TV with the Downloader app, using the app's link or the all-apps page.
+
+## Web apps (not Android)
+- `web/<slug>/` holds web apps deployed to Cloudflare Workers, outside `apps/` so the Android workflow never builds them. Cloudflare Workers Builds deploys each one from its own folder on push.
+- The same separation rules apply: a change to one web app touches only `web/<slug>/`, one app per commit, message starting with `<slug>:`.
