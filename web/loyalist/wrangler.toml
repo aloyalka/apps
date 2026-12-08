@@ -2,6 +2,8 @@ name = "loyalist"  # must match the Worker name in Cloudflare
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
+# Keep variables added in the Cloudflare dashboard when GitHub deploys a new version.
+keep_vars = true
 
 # Wakes the Worker every minute to check NBA games.
 [triggers]
