@@ -473,7 +473,13 @@ async function apiRoutes(req, env, url) {
 }
 
 async function adminRoutes(req, env, url) {
-  if (!env.ADMIN_KEY || url.searchParams.get('key') !== env.ADMIN_KEY) return json({ error: 'wrong or missing ?key=' }, 403);
+  const want = String(env.ADMIN_KEY || '').trim();
+  const got = String(url.searchParams.get('key') || '').trim();
+  if (!want || got !== want) {
+    // Names only, never values: helps spot a secret that isn't reaching the Worker.
+    return json({ error: 'wrong or missing ?key=', admin_key_found: !!want, key_in_link: !!got,
+      lengths_match: !!want && want.length === got.length, api_key_found: !!env.API_SPORTS_KEY, firebase_key_found: !!env.FCM_SERVICE_ACCOUNT }, 403);
+  }
   const now = Date.now();
   if (url.pathname === '/admin/setup') {
     const out = {};
