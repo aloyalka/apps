@@ -52,6 +52,11 @@ async function api(env, path, now = Date.now()) {
   const day = await getMeta(env, 'quota_day');
   const left = await getMeta(env, 'quota_left');
   if (day === utcDay(now) && left !== null && Number(left) <= QUOTA_FLOOR) throw new Error('daily API quota used up');
+  // The free plan also allows only ~10 calls a minute: stay under it.
+  const mk = 'minute_' + Math.floor(now / MIN);
+  const used = Number((await getMeta(env, mk)) || 0);
+  if (used >= (env.PLAN === 'pro' ? 250 : 8)) throw new Error('per-minute API limit reached, will retry next minute');
+  await setMeta(env, mk, used + 1);
   const res = await fetch(API(env) + path, { headers: { 'x-apisports-key': env.API_SPORTS_KEY } });
   const l = res.headers.get('x-ratelimit-requests-remaining');
   if (l !== null) { await setMeta(env, 'quota_left', l); await setMeta(env, 'quota_day', utcDay(now)); }
@@ -242,19 +247,24 @@ async function refreshTeams(env, now) {
   return teams.length;
 }
 
-async function refreshRosters(env, now) {
-  const { results: teams } = await env.DB.prepare('SELECT id FROM teams').all();
-  const s = season(now);
-  let n = 0;
-  const st = env.DB.prepare('INSERT INTO players (id, name, team_id, pos) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, team_id=excluded.team_id, pos=excluded.pos');
-  for (const t of teams) {
-    const ps = (await api(env, `/players?team=${t.id}&season=${s}`, now))
-      .filter((p) => !p.leagues || !p.leagues.standard || p.leagues.standard.active !== false);
-    if (ps.length) await env.DB.batch(ps.map((p) => st.bind(p.id, `${p.firstname || ''} ${p.lastname || ''}`.trim(), t.id, (p.leagues && p.leagues.standard && p.leagues.standard.pos) || null)));
-    n += ps.length;
+// Loads one team's roster per minute (the free plan allows ~10 calls a minute),
+// and starts over once a week so trades are picked up.
+async function rosterStep(env, now) {
+  const { results: teams } = await env.DB.prepare('SELECT id FROM teams ORDER BY id').all();
+  if (!teams.length) return undefined;
+  let idx = Number((await getMeta(env, 'roster_idx')) || 0);
+  if (idx >= teams.length) {
+    if (now - Number((await getMeta(env, 'rosters_at')) || 0) < 7 * 24 * HOUR) return undefined;
+    idx = 0;
   }
-  await setMeta(env, 'rosters_at', now);
-  return n;
+  const t = teams[idx];
+  const st = env.DB.prepare('INSERT INTO players (id, name, team_id, pos) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, team_id=excluded.team_id, pos=excluded.pos');
+  const ps = (await api(env, `/players?team=${t.id}&season=${season(now)}`, now))
+    .filter((p) => !p.leagues || !p.leagues.standard || p.leagues.standard.active !== false);
+  if (ps.length) await env.DB.batch(ps.map((p) => st.bind(p.id, `${p.firstname || ''} ${p.lastname || ''}`.trim(), t.id, (p.leagues && p.leagues.standard && p.leagues.standard.pos) || null)));
+  await setMeta(env, 'roster_idx', idx + 1);
+  if (idx + 1 >= teams.length) await setMeta(env, 'rosters_at', now);
+  return `team ${idx + 1}/${teams.length}: ${ps.length} players`;
 }
 
 async function pregame(env, devs, now, report) {
@@ -423,6 +433,7 @@ async function livePoll(env, devs, now, report) {
 
 async function tick(env, now = Date.now()) {
   const report = {};
+  await env.DB.prepare("DELETE FROM meta WHERE k LIKE 'minute_%' AND k != ?").bind('minute_' + Math.floor(now / MIN)).run();
   const devs = await loadDevices(env);
   const step = async (name, fn) => { try { const r = await fn(); if (r !== undefined) report[name] = r; } catch (e) { report[name + 'Error'] = String(e.message || e); } };
   if (now - Number((await getMeta(env, 'schedule_at')) || 0) > 12 * HOUR) await step('schedule', () => refreshSchedule(env, now));
@@ -430,6 +441,7 @@ async function tick(env, now = Date.now()) {
   await step('pregame', () => pregame(env, devs, now, report));
   await step('livePoll', () => livePoll(env, devs, now, report));
   await step('digest', () => flushHeld(env, devs, now, report));
+  await step('rosters', () => rosterStep(env, now));
   if (Object.keys(report).some((k) => k.endsWith('Error'))) await setMeta(env, 'last_error', JSON.stringify({ at: new Date(now).toISOString(), ...report }));
   return report;
 }
@@ -485,7 +497,8 @@ async function adminRoutes(req, env, url) {
     const out = {};
     try { await env.DB.prepare('ALTER TABLE pstats ADD COLUMN name TEXT').run(); } catch {}
     out.teams = await refreshTeams(env, now);
-    if (url.searchParams.get('rosters') !== 'no') out.players = await refreshRosters(env, now);
+    await setMeta(env, 'roster_idx', 0);
+    out.players = 'loading one team a minute in the background (about 30 minutes)';
     out.schedule = await refreshSchedule(env, now);
     out.standings = await refreshStandings(env, now);
     return json(out);
