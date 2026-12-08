@@ -19,7 +19,7 @@ public final class Api {
     private Api() {}
 
     /** The Loyalist server (Cloudflare Worker). */
-    public static final String BASE = "https://loyalist.aloyalka.workers.dev";
+    public static final String BASE = "https://loyalist.anshuman-73a.workers.dev";
 
     public interface Done { void done(JSONObject result, String error); }
 
