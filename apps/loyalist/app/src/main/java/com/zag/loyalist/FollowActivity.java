@@ -24,23 +24,37 @@ public class FollowActivity extends Activity {
         JSONArray follows = settings.optJSONArray("follows");
         f = follows == null ? null : follows.optJSONObject(index);
         if (f == null) { finish(); return; }
-        boolean player = "player".equals(f.optString("type"));
+        String type = f.optString("type");
+        String sport = f.optString("sport", "nba");
+        boolean live = Store.isLive(sport);
+        boolean nbaTeam = live && "team".equals(type);
 
         LinearLayout col = Ui.page(this, 0xFFFFFFFF);
-        Ui.header(this, col, f.optString("name"), player ? "NBA · " + f.optString("teamName", "") : "NBA team");
+        String sub = live ? ("player".equals(type) ? "NBA · " + f.optString("teamName", "") : "NBA team")
+                : Store.sportName(sport) + " · " + SportActivity.typeWord(type) + " · preview";
+        Ui.header(this, col, f.optString("name"), sub);
         LinearLayout p = Ui.padded(this, col, 20, 4);
+        if (!live) {
+            TextView note = Ui.text(this, p, "Live alerts for " + Store.sportName(sport).toLowerCase() + " are coming soon. Your choices are saved for when they start.", 13, Ui.DEEP, false);
+            note.setBackground(Ui.round(Ui.TINT, 12, this, 0, 0));
+            note.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 10));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = Ui.dp(this, 14);
+            note.setLayoutParams(lp);
+        }
 
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         p.addView(panel);
-        LevelPanel.draw(this, panel, f, Store.momentsFor(f.optString("type")), Store.LEVEL_BLURBS[player ? 0 : 1], this::save);
+        LevelPanel.draw(this, panel, f, Store.momentsFor(sport, type), Store.blurbs(sport, type), this::save);
 
-        Ui.label(this, p, "Remind me before tip-off");
+        Ui.label(this, p, live ? "Reminder before tip-off" : "Reminder before it starts");
+        Ui.text(this, p, "Separate from the alert when it starts. Choose Off if you don't want one.", 13, Ui.GREY, false);
         LinearLayout chips = Ui.row(this);
         p.addView(chips);
         drawRemind(chips);
 
-        if (!player) {
+        if (nbaTeam) {
             Ui.label(this, p, "How close is close?");
             Ui.text(this, p, "Pick a feel. We'll do the maths.", 13, Ui.GREY, false);
             LinearLayout closeBox = new LinearLayout(this);
@@ -70,9 +84,9 @@ public class FollowActivity extends Activity {
     private void drawRemind(LinearLayout chips) {
         chips.removeAllViews();
         int cur = f.optInt("remind", 15);
-        int[] opts = {5, 15, 30, 60};
+        int[] opts = {0, 5, 15, 30, 60};
         for (int m : opts) {
-            Button b = Ui.pill(this, m == 60 ? "1 hr" : m + " min", m == cur);
+            Button b = Ui.pill(this, m == 0 ? "Off" : m == 60 ? "1 hr" : m + " min", m == cur);
             b.setOnClickListener(v -> {
                 try { f.put("remind", m); } catch (Exception ignored) {}
                 save();

@@ -65,36 +65,31 @@ public class MainActivity extends Activity {
         JSONObject s = Store.settings(this);
         JSONArray f = s.optJSONArray("follows");
         LinearLayout list = Ui.card(this, p);
-        if (f == null || f.length() == 0) {
-            Ui.text(this, list, "Nobody yet. Add the teams and players you live and die with.", 14, Ui.GREY, false).setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
-        } else {
-            for (int i = 0; i < f.length(); i++) {
-                JSONObject o = f.optJSONObject(i);
-                if (o == null) continue;
-                String type = o.optString("type");
-                Object[][] ms = Store.momentsFor(type);
-                String lvl = Store.LEVEL_NAMES[Store.levelIndex(o.optString("level"))];
-                if (Store.isCustom(ms, o)) lvl = "Custom";
-                String sub = ("player".equals(type) ? "Player · " + o.optString("teamName", "NBA") : "Team · NBA") + " · " + Store.rateText(Store.weekly(ms, o.optJSONObject("m")));
-                final int idx = i;
-                followRow(list, initials(o.optString("name")), o.optString("name"), sub, lvl,
-                        v -> startActivity(new Intent(this, FollowActivity.class).putExtra("index", idx)));
+        for (String[] sp : Store.SPORTS) {
+            String sport = sp[0];
+            StringBuilder sum = new StringBuilder();
+            for (String[] sec : Store.sections(sport)) {
+                int n = 0;
+                for (int i = 0; f != null && i < f.length(); i++) {
+                    JSONObject o = f.optJSONObject(i);
+                    if (o != null && SportActivity.sameSport(o, sport) && sec[0].equals(o.optString("type"))) n++;
+                }
+                if (n > 0) sum.append(sum.length() > 0 ? " · " : "").append(n).append(" ").append(n == 1 ? SportActivity.typeWord(sec[0]) : sec[1].toLowerCase());
             }
+            if ("nba".equals(sport)) {
+                JSONObject lg = s.optJSONObject("league");
+                if (lg != null && lg.optBoolean("on")) sum.append(sum.length() > 0 ? " · " : "").append("all games");
+            }
+            String sub = sum.length() > 0 ? sum.toString() : (Store.isLive(sport) ? "Tap to add teams and players" : "Preview · tap to explore");
+            followRow(this, list, sp[2], sp[1], sub, Store.isLive(sport) ? null : "Soon",
+                    v -> startActivity(new Intent(this, SportActivity.class).putExtra("sport", sport)));
         }
-        JSONObject lg = s.optJSONObject("league");
-        boolean lgOn = lg != null && lg.optBoolean("on");
-        String lgLvl = lg == null ? "Off" : !lgOn ? "Off" : Store.isCustom(Store.LEAGUE_MOMENTS, lg) ? "Custom" : Store.LEVEL_NAMES[Store.levelIndex(lg.optString("level"))];
-        followRow(list, "NBA", "NBA · Every game", lgOn ? Store.rateText(Store.weekly(Store.LEAGUE_MOMENTS, lg.optJSONObject("m"))) : "Close games anywhere in the league", lgLvl,
-                v -> startActivity(new Intent(this, LeagueActivity.class)));
-
-        Button add = Ui.button(this, p, "+  Add a team or player", true);
-        add.setOnClickListener(v -> startActivity(new Intent(this, PickActivity.class)));
 
         Ui.label(this, p, "While you sleep");
         LinearLayout q = Ui.card(this, p);
         JSONObject quiet = s.optJSONObject("quiet");
         String qs = quiet != null && quiet.optBoolean("on") ? "Quiet " + quiet.optString("start") + " – " + quiet.optString("end") + ". Only big moments wake you." : "Off: alerts can arrive any time.";
-        followRow(q, "Zz", "Quiet hours", qs, null, v -> startActivity(new Intent(this, QuietActivity.class)));
+        followRow(this, q, "Zz", "Quiet hours", qs, null, v -> startActivity(new Intent(this, QuietActivity.class)));
 
         Button test = Ui.button(this, p, "Send me a test alert", false);
         test.setOnClickListener(v -> {
@@ -111,28 +106,28 @@ public class MainActivity extends Activity {
         Ui.gap(this, p, 24);
     }
 
-    private void followRow(LinearLayout parent, String ini, String title, String sub, String level, View.OnClickListener click) {
-        LinearLayout r = Ui.row(this);
-        r.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
-        TextView b = Ui.badge(this, ini, true, 40);
-        b.setBackground(Ui.round(Ui.TINT, 20, this, 0, 0));
+    static void followRow(Activity a, LinearLayout parent, String ini, String title, String sub, String level, View.OnClickListener click) {
+        LinearLayout r = Ui.row(a);
+        r.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 10));
+        TextView b = Ui.badge(a, ini, true, 40);
+        b.setBackground(Ui.round(Ui.TINT, 20, a, 0, 0));
         b.setTextSize(13);
         r.addView(b);
-        LinearLayout t = new LinearLayout(this);
+        LinearLayout t = new LinearLayout(a);
         t.setOrientation(LinearLayout.VERTICAL);
-        t.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 8), 0);
-        Ui.text(this, t, title, 15, Ui.INK, true);
-        Ui.text(this, t, sub, 12, Ui.MUTED, false);
+        t.setPadding(Ui.dp(a, 12), 0, Ui.dp(a, 8), 0);
+        Ui.text(a, t, title, 15, Ui.INK, true);
+        Ui.text(a, t, sub, 12, Ui.MUTED, false);
         r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         if (level != null) {
-            TextView l = Ui.text(this, null, level.toUpperCase(), 11, "Die-hard".equals(level) ? 0xFFFFFFFF : Ui.DEEP, true);
-            l.setBackground(Ui.round("Die-hard".equals(level) ? Ui.RED : Ui.TINT, 8, this, 0, 0));
-            l.setPadding(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4));
+            TextView l = Ui.text(a, null, level.toUpperCase(), 11, "Die-hard".equals(level) ? 0xFFFFFFFF : Ui.DEEP, true);
+            l.setBackground(Ui.round("Die-hard".equals(level) ? Ui.RED : Ui.TINT, 8, a, 0, 0));
+            l.setPadding(Ui.dp(a, 8), Ui.dp(a, 4), Ui.dp(a, 8), Ui.dp(a, 4));
             r.addView(l);
         }
         r.setOnClickListener(click);
         r.setClickable(true);
-        r.setMinimumHeight(Ui.dp(this, 56));
+        r.setMinimumHeight(Ui.dp(a, 56));
         parent.addView(r);
     }
 
@@ -156,6 +151,7 @@ public class MainActivity extends Activity {
             JSONArray f = Store.settings(this).optJSONArray("follows");
             for (int i = 0; f != null && i < f.length(); i++) {
                 JSONObject o = f.optJSONObject(i);
+                if (o == null || !SportActivity.sameSport(o, "nba")) continue;
                 mine.add(o.optInt("player".equals(o.optString("type")) ? "team" : "id"));
             }
             SimpleDateFormat fmt = new SimpleDateFormat("EEE h:mm a", Locale.getDefault());
