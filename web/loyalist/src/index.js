@@ -58,6 +58,7 @@ async function setMeta(env, k, v) {
 }
 
 // ───────────── API-Sports ─────────────
+let lastCallAt = 0;
 async function api(env, path, now = Date.now()) {
   const day = await getMeta(env, 'quota_day');
   const left = await getMeta(env, 'quota_left');
@@ -67,6 +68,10 @@ async function api(env, path, now = Date.now()) {
   const used = Number((await getMeta(env, mk)) || 0);
   if (used >= (env.PLAN === 'pro' ? 250 : 8)) throw new Error('per-minute API limit reached, will retry next minute');
   await setMeta(env, mk, used + 1);
+  // Paid plans also cap bursts at about 5 calls a second: space calls out a little.
+  const wait = lastCallAt + 260 - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  lastCallAt = Date.now();
   const res = await fetch(API(env) + path, { headers: { 'x-apisports-key': env.API_SPORTS_KEY } });
   const l = res.headers.get('x-ratelimit-requests-remaining');
   if (l !== null) { await setMeta(env, 'quota_left', l); await setMeta(env, 'quota_day', utcDay(now)); }
