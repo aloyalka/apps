@@ -257,14 +257,28 @@ async function rosterStep(env, now) {
     if (now - Number((await getMeta(env, 'rosters_at')) || 0) < 7 * 24 * HOUR) return undefined;
     idx = 0;
   }
-  const t = teams[idx];
+  if (now - Number((await getMeta(env, 'roster_paused_at')) || 0) < 24 * HOUR) return undefined;
   const st = env.DB.prepare('INSERT INTO players (id, name, team_id, pos) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, team_id=excluded.team_id, pos=excluded.pos');
-  const ps = (await api(env, `/players?team=${t.id}&season=${season(now)}`, now))
-    .filter((p) => !p.leagues || !p.leagues.standard || p.leagues.standard.active !== false);
-  if (ps.length) await env.DB.batch(ps.map((p) => st.bind(p.id, `${p.firstname || ''} ${p.lastname || ''}`.trim(), t.id, (p.leagues && p.leagues.standard && p.leagues.standard.pos) || null)));
-  await setMeta(env, 'roster_idx', idx + 1);
-  if (idx + 1 >= teams.length) await setMeta(env, 'rosters_at', now);
-  return `team ${idx + 1}/${teams.length}: ${ps.length} players`;
+  const perTick = env.PLAN === 'pro' ? 10 : 1;
+  let loaded = 0;
+  for (let n = 0; n < perTick && idx < teams.length; n++) {
+    const t = teams[idx];
+    let ps;
+    try {
+      ps = (await api(env, `/players?team=${t.id}&season=${season(now)}`, now))
+        .filter((p) => !p.leagues || !p.leagues.standard || p.leagues.standard.active !== false);
+    } catch (e) {
+      // Free plans can't see the current season: try again tomorrow instead of every minute.
+      if (/access to this season/i.test(String(e.message))) await setMeta(env, 'roster_paused_at', now);
+      throw e;
+    }
+    if (ps.length) await env.DB.batch(ps.map((p) => st.bind(p.id, `${p.firstname || ''} ${p.lastname || ''}`.trim(), t.id, (p.leagues && p.leagues.standard && p.leagues.standard.pos) || null)));
+    idx++;
+    loaded += ps.length;
+    await setMeta(env, 'roster_idx', idx);
+  }
+  if (idx >= teams.length) await setMeta(env, 'rosters_at', now);
+  return `teams ${idx}/${teams.length}, +${loaded} players`;
 }
 
 async function pregame(env, devs, now, report) {
@@ -437,7 +451,10 @@ async function tick(env, now = Date.now()) {
   const devs = await loadDevices(env);
   const step = async (name, fn) => { try { const r = await fn(); if (r !== undefined) report[name] = r; } catch (e) { report[name + 'Error'] = String(e.message || e); } };
   if (now - Number((await getMeta(env, 'schedule_at')) || 0) > 12 * HOUR) await step('schedule', () => refreshSchedule(env, now));
-  if (now - Number((await getMeta(env, 'standings_at')) || 0) > 24 * HOUR) await step('standings', () => refreshStandings(env, now));
+  if (now - Number((await getMeta(env, 'standings_at')) || 0) > 24 * HOUR) {
+    await setMeta(env, 'standings_at', now); // once a day, even if it fails
+    await step('standings', () => refreshStandings(env, now));
+  }
   await step('pregame', () => pregame(env, devs, now, report));
   await step('livePoll', () => livePoll(env, devs, now, report));
   await step('digest', () => flushHeld(env, devs, now, report));
@@ -504,6 +521,25 @@ async function adminRoutes(req, env, url) {
     return json(out);
   }
   if (url.pathname === '/admin/run') return json(await tick(env, now));
+  if (url.pathname === '/admin/rosters') {
+    // Start loading rosters again now (e.g. right after upgrading the API plan).
+    await setMeta(env, 'roster_paused_at', 0);
+    await setMeta(env, 'roster_idx', 0);
+    await setMeta(env, 'standings_at', 0);
+    return json({ ok: true, note: 'Rosters reload in the background over the next few minutes.' });
+  }
+  if (url.pathname === '/admin/player') {
+    // Add players by name, e.g. /admin/player?key=…&search=wembanyama&team=SAS
+    const q = (url.searchParams.get('search') || '').trim();
+    if (q.length < 3) return json({ error: 'search needs 3+ letters' }, 400);
+    const code = (url.searchParams.get('team') || '').toUpperCase();
+    const team = code ? await env.DB.prepare('SELECT id FROM teams WHERE code = ? OR UPPER(nickname) = ?').bind(code, code).first() : null;
+    const found = await api(env, `/players?search=${encodeURIComponent(q)}`, now);
+    const st = env.DB.prepare('INSERT INTO players (id, name, team_id, pos) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, team_id=COALESCE(excluded.team_id, players.team_id)');
+    const rows = found.map((p) => ({ id: p.id, name: `${p.firstname || ''} ${p.lastname || ''}`.trim(), pos: (p.leagues && p.leagues.standard && p.leagues.standard.pos) || null }));
+    if (rows.length) await env.DB.batch(rows.map((r) => st.bind(r.id, r.name, team ? team.id : null, r.pos)));
+    return json({ added: rows, team: team ? team.id : 'not set (add &team=SAS)' });
+  }
   if (url.pathname === '/admin/status') {
     const counts = {};
     for (const t of ['devices', 'teams', 'players', 'games', 'sent', 'held']) counts[t] = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first()).n;
