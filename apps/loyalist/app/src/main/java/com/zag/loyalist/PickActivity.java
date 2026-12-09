@@ -121,7 +121,12 @@ public class PickActivity extends Activity {
             LinearLayout t = new LinearLayout(this);
             t.setOrientation(LinearLayout.VERTICAL);
             t.setPadding(Ui.dp(this, 12), 0, 0, 0);
-            Ui.text(this, t, name, 15, Ui.INK, true);
+            TextView nm = Ui.text(this, t, name, 15, Ui.INK, true);
+            if (o.optInt("pop") > 0) {
+                android.text.SpannableString sp = new android.text.SpannableString("★  " + name);
+                sp.setSpan(new android.text.style.ForegroundColorSpan(Ui.RED), 0, 1, 0);
+                nm.setText(sp);
+            }
             String sub = !Store.isLive(sport) ? o.optString("sub") : players ? o.optString("teamName", "NBA") : "NBA";
             Ui.text(this, t, sub + (existing >= 0 ? " · following" : ""), 12, existing >= 0 ? Ui.DEEP : Ui.MUTED, existing >= 0);
             r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
