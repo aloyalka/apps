@@ -30,6 +30,16 @@ const LEAGUE_CLUTCH = [5, 180];
 const LEAGUE_BUZZER = [3, 30];
 
 const plan = (env) => PLANS[env.PLAN] || PLANS.free;
+
+// Most popular players, starred and listed first in the app. Order: the NBA's 2025-26
+// top-selling jerseys (1-9, 12-15), then other top All-Star vote-getters and stars.
+const POPULAR = ['Stephen Curry', 'Luka Doncic', 'Jalen Brunson', 'Victor Wembanyama', 'LeBron James', 'Anthony Edwards',
+  'Jayson Tatum', 'Shai Gilgeous-Alexander', 'Cooper Flagg', 'Giannis Antetokounmpo', 'Nikola Jokic', 'Tyrese Maxey',
+  'Devin Booker', 'Cade Cunningham', 'LaMelo Ball', 'Kevin Durant', 'Ja Morant', 'Jaylen Brown', 'Donovan Mitchell',
+  'Kyrie Irving', 'Trae Young', 'Anthony Davis', 'Karl-Anthony Towns', 'Paolo Banchero', 'Jimmy Butler', 'Damian Lillard',
+  'Alperen Sengun', 'Chet Holmgren', 'Zion Williamson', 'Klay Thompson'];
+const normName = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+const POP_RANK = new Map(POPULAR.map((n, i) => [normName(n), i + 1]));
 const watch = (env, s) => (s && s.watch) || env.WATCH_INFO || 'NBA League Pass';
 const utcDay = (ts) => new Date(ts).toISOString().slice(0, 10);
 const season = (ts) => { const d = new Date(ts); return d.getUTCMonth() >= 8 ? d.getUTCFullYear() : d.getUTCFullYear() - 1; };
@@ -489,6 +499,8 @@ async function apiRoutes(req, env, url) {
   if (url.pathname === '/api/catalog') {
     const { results: teams } = await env.DB.prepare('SELECT id, name, nickname, code FROM teams ORDER BY name').all();
     const { results: players } = await env.DB.prepare('SELECT p.id, p.name, p.team_id AS team, t.nickname AS teamName FROM players p LEFT JOIN teams t ON t.id = p.team_id ORDER BY p.name').all();
+    for (const p of players) p.pop = POP_RANK.get(normName(p.name)) || 0;
+    players.sort((a, b) => (a.pop || 999) - (b.pop || 999) || a.name.localeCompare(b.name));
     return json({ teams, players });
   }
   if (url.pathname === '/api/games') {

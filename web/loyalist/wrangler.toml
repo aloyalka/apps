@@ -16,5 +16,5 @@ database_id = "7c5b836e-3368-4b91-ad3f-b75cb8e4ba32"
 
 [vars]
 # "free" (100 API calls/day) or "pro" (7,500/day). Pro checks scores every minute.
-PLAN = "free"
+PLAN = "pro"
 WATCH_INFO = "NBA League Pass"
