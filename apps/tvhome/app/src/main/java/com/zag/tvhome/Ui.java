@@ -24,6 +24,28 @@ final class Ui {
                 new int[]{0xFF9B1B24, 0xFF5E0E16, 0xFF26060A});
     }
 
+    /** A white magnifying glass, drawn in code so it looks the same on every Fire TV. */
+    static android.graphics.drawable.Drawable searchIcon(Context c) {
+        return new android.graphics.drawable.Drawable() {
+            private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override public void draw(android.graphics.Canvas cv) {
+                android.graphics.Rect b = getBounds();
+                float s = Math.min(b.width(), b.height());
+                p.setColor(TEXT);
+                p.setStyle(android.graphics.Paint.Style.STROKE);
+                p.setStrokeWidth(s * 0.11f);
+                p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                float r = s * 0.30f, cx = b.left + s * 0.42f, cy = b.top + s * 0.42f;
+                cv.drawCircle(cx, cy, r, p);
+                float d = r * 0.7071f;
+                cv.drawLine(cx + d, cy + d, b.left + s * 0.88f, b.top + s * 0.88f, p);
+            }
+            @Override public void setAlpha(int a) { p.setAlpha(a); }
+            @Override public void setColorFilter(android.graphics.ColorFilter f) { p.setColorFilter(f); }
+            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        };
+    }
+
     static GradientDrawable round(Context c, int color, float radiusDp) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(color);

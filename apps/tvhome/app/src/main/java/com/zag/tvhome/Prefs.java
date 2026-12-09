@@ -31,6 +31,10 @@ final class Prefs {
     static boolean takeoverOn(Context c) { return sp(c).getBoolean("takeover", true); }
     static void setTakeover(Context c, boolean on) { sp(c).edit().putBoolean("takeover", on).apply(); }
 
+    /** One-time migrations. */
+    static boolean done(Context c, String key) { return sp(c).getBoolean("done_" + key, false); }
+    static void markDone(Context c, String key) { sp(c).edit().putBoolean("done_" + key, true).apply(); }
+
     static String lastApp(Context c) { return sp(c).getString("lastApp", null); }
     static void setLastApp(Context c, String pkg) {
         if (!pkg.equals(lastApp(c))) sp(c).edit().putString("lastApp", pkg).apply();

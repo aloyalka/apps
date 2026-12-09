@@ -34,6 +34,36 @@ final class Actions {
         if (!Util.start(c, i)) openManageApps(c);
     }
 
+    /**
+     * Fire TV's own search (searches inside every app). Amazon doesn't document how to open it, so try
+     * the standard Android search request first, then any search screen Amazon's launcher offers.
+     * TV Home doesn't cover these screens: it only covers Amazon's actual home screen.
+     */
+    static void openFireSearch(Context c) {
+        android.content.pm.PackageManager pm = c.getPackageManager();
+        Intent[] tries = {
+                new Intent("android.search.action.GLOBAL_SEARCH"),
+                new Intent(Intent.ACTION_SEARCH).setPackage(Util.AMAZON_LAUNCHER),
+        };
+        for (Intent i : tries) {
+            android.content.pm.ResolveInfo r = pm.resolveActivity(i, 0);
+            if (r != null && r.activityInfo != null && r.activityInfo.packageName.startsWith("com.amazon.")
+                    && Util.start(c, i)) return;
+        }
+        try {
+            android.content.pm.PackageInfo pi = pm.getPackageInfo(Util.AMAZON_LAUNCHER,
+                    android.content.pm.PackageManager.GET_ACTIVITIES);
+            if (pi.activities != null) {
+                for (android.content.pm.ActivityInfo a : pi.activities) {
+                    String n = a.name.toLowerCase(java.util.Locale.ROOT);
+                    if (a.exported && n.contains("search") && !n.contains("result")
+                            && Util.start(c, new Intent().setClassName(a.packageName, a.name))) return;
+                }
+            }
+        } catch (Exception ignored) {}
+        Util.toast(c, "Couldn't open Fire TV search. Open it once from Amazon's home, then send Claude a photo of TV Home's Diagnostics.");
+    }
+
     static void uninstall(Context c, String pkg) {
         Intent i = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg));
         if (!Util.start(c, i)) appInfo(c, pkg);
@@ -41,7 +71,10 @@ final class Actions {
 
     static void openStore(Context c, String pkg) {
         HomeService.pause();
-        if (Util.start(c, new Intent(Intent.ACTION_VIEW, Uri.parse("amzn://apps/android?p=" + pkg)))) return;
+        String uri = pkg.startsWith("search:")
+                ? "amzn://apps/android?s=" + Uri.encode(pkg.substring("search:".length()))
+                : "amzn://apps/android?p=" + pkg;
+        if (Util.start(c, new Intent(Intent.ACTION_VIEW, Uri.parse(uri)))) return;
         Util.toast(c, "Install it from the Fire TV app store, then come back here");
     }
 

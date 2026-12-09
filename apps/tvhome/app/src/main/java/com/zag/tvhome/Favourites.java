@@ -38,7 +38,8 @@ final class Favourites {
             new Spec("FanCode", new String[]{"com.dream11sportsguru", "com.fancode.tv", "com.fancode"},
                     new String[]{"fancode"}),
             new Spec("Spotify", new String[]{"com.spotify.tv.android"}, new String[]{"spotify"}),
-            new Spec("Internet", new String[]{"com.amazon.cloud9"}, new String[]{"internet", "silk browser", "silk"}),
+            // Not installed yet: the token opens an Appstore search for it.
+            new Spec("WST Play", new String[]{"search:WST Play"}, new String[]{"wst play", "wst"}),
     };
 
     static List<String> get(Context c, List<Apps.AppEntry> all) {
@@ -53,6 +54,15 @@ final class Favourites {
             return list;
         }
         boolean changed = false;
+        // One-time swap on existing home screens: Internet (Silk) -> WST Play, in the same spot.
+        if (!Prefs.done(c, "swap_wst")) {
+            int at = list.indexOf("com.amazon.cloud9");
+            String wst = resolve(DEFAULTS[8], all);
+            if (at >= 0 && !list.contains(wst)) list.set(at, wst);
+            else if (at >= 0) list.remove(at);
+            Prefs.markDone(c, "swap_wst");
+            changed = true;
+        }
         for (int i = 0; i < list.size(); i++) {
             String tok = list.get(i);
             if (Apps.find(all, tok) != null) continue;

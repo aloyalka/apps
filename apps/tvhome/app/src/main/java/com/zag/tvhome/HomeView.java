@@ -32,7 +32,7 @@ import java.util.List;
  */
 final class HomeView extends FrameLayout {
     private static final int COLUMNS = 5;
-    static final String ALL_APPS_TILE = "__all_apps__";
+    static final String SEARCH_TILE = "__search__";
 
     private final boolean inOverlay;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -78,7 +78,7 @@ final class HomeView extends FrameLayout {
 
     String focusedToken() {
         View f = findFocus();
-        if (f != null && f.getParent() == grid && f.getTag() instanceof String && !ALL_APPS_TILE.equals(f.getTag())) {
+        if (f != null && f.getParent() == grid && f.getTag() instanceof String && !SEARCH_TILE.equals(f.getTag())) {
             return (String) f.getTag();
         }
         return null;
@@ -166,7 +166,7 @@ final class HomeView extends FrameLayout {
             Apps.loadArt(c, Apps.find(all, tok));
             grid.addView(makeTile(tok), tileParams());
         }
-        grid.addView(makeAllAppsTile(), tileParams());
+        grid.addView(makeSearchTile(), tileParams());
     }
 
     private GridLayout.LayoutParams tileParams() {
@@ -243,35 +243,25 @@ final class HomeView extends FrameLayout {
         return t;
     }
 
-    /** The last tile, right after the favourites: opens the full app list. */
-    private View makeAllAppsTile() {
+    /** The last tile, right after the favourites: Fire TV's own search, which searches inside every app. */
+    private View makeSearchTile() {
         Context c = getContext();
         FrameLayout t = new FrameLayout(c);
         t.setFocusable(true);
         t.setClickable(true);
         t.setBackground(Ui.round(c, Ui.TILE, 10));
         t.setClipToOutline(true);
-        t.setContentDescription("All apps");
+        t.setContentDescription("Search");
 
         LinearLayout v = new LinearLayout(c);
         v.setOrientation(LinearLayout.VERTICAL);
         v.setGravity(Gravity.CENTER);
-        GridLayout dots = new GridLayout(c);
-        dots.setColumnCount(2);
-        for (int i = 0; i < 4; i++) {
-            View d = new View(c);
-            d.setBackground(Ui.round(c, Ui.TEXT, 2));
-            GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
-            lp.width = dp(11);
-            lp.height = dp(11);
-            lp.setMargins(dp(2), dp(2), dp(2), dp(2));
-            dots.addView(d, lp);
-        }
-        LinearLayout.LayoutParams dotsLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dotsLp.gravity = Gravity.CENTER_HORIZONTAL;
-        v.addView(dots, dotsLp);
-        TextView label = Ui.text(c, "All apps", 15, Ui.TEXT, true);
+        ImageView icon = new ImageView(c);
+        icon.setImageDrawable(Ui.searchIcon(c));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(30), dp(30));
+        iconLp.gravity = Gravity.CENTER_HORIZONTAL;
+        v.addView(icon, iconLp);
+        TextView label = Ui.text(c, "Search", 15, Ui.TEXT, true);
         label.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -280,8 +270,8 @@ final class HomeView extends FrameLayout {
         v.addView(label, labelLp);
         t.addView(v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        t.setTag(ALL_APPS_TILE);
-        t.setOnClickListener(x -> openAllApps());
+        t.setTag(SEARCH_TILE);
+        t.setOnClickListener(x -> Actions.openFireSearch(c));
         focusEffect(t);
         return t;
     }
