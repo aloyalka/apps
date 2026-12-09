@@ -75,6 +75,8 @@ async function api(env, path, now = Date.now()) {
   const res = await fetch(API(env) + path, { headers: { 'x-apisports-key': env.API_SPORTS_KEY } });
   const l = res.headers.get('x-ratelimit-requests-remaining');
   if (l !== null) { await setMeta(env, 'quota_left', l); await setMeta(env, 'quota_day', utcDay(now)); }
+  const perMin = res.headers.get('x-ratelimit-limit');
+  if (perMin !== null) await setMeta(env, 'rate_per_min', perMin);
   const ck = 'calls_' + utcDay(now);
   await setMeta(env, ck, Number((await getMeta(env, ck)) || 0) + 1);
   if (!res.ok) throw new Error(`API ${path}: HTTP ${res.status}`);
@@ -274,7 +276,7 @@ async function rosterStep(env, now) {
   }
   if (now - Number((await getMeta(env, 'roster_paused_at')) || 0) < 24 * HOUR) return undefined;
   const st = env.DB.prepare('INSERT INTO players (id, name, team_id, pos) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, team_id=excluded.team_id, pos=excluded.pos');
-  const perTick = env.PLAN === 'pro' ? 10 : 1;
+  const perTick = env.PLAN === 'pro' ? 6 : 1;
   let loaded = 0;
   for (let n = 0; n < perTick && idx < teams.length; n++) {
     const t = teams[idx];
@@ -291,6 +293,8 @@ async function rosterStep(env, now) {
     idx++;
     loaded += ps.length;
     await setMeta(env, 'roster_idx', idx);
+    // Gentle pace, so live score checks always have room under the per-minute limit.
+    if (n < perTick - 1 && idx < teams.length) await new Promise((r) => setTimeout(r, 8000));
   }
   if (idx >= teams.length) await setMeta(env, 'rosters_at', now);
   return `teams ${idx}/${teams.length}, +${loaded} players`;
