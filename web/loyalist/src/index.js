@@ -209,7 +209,7 @@ async function loadDevices(env) {
   const { results } = await env.DB.prepare('SELECT id, token, tz, settings FROM devices').all();
   return results.map((d) => { let s = {}; try { s = JSON.parse(d.settings || '{}'); } catch {} return { ...d, s }; });
 }
-const follows = (dev, type) => (dev.s.follows || []).filter((f) => f.type === type);
+const follows = (dev, type) => (dev.s.follows || []).filter((f) => f.type === type && (!f.sport || f.sport === 'nba'));
 const on = (f, k) => !!(f && f.m && f.m[k]);
 const league = (dev) => (dev.s.league && dev.s.league.on ? dev.s.league : null);
 
@@ -288,10 +288,11 @@ async function pregame(env, devs, now, report) {
     for (const dev of devs) {
       const why = [];
       let remind = 0;
-      for (const f of follows(dev, 'team')) if ((f.id === g.home_id || f.id === g.away_id) && on(f, 'tip')) { why.push(f.short || f.name); remind = Math.max(remind, f.remind || 15); }
-      for (const f of follows(dev, 'player')) if ((f.team === g.home_id || f.team === g.away_id) && on(f, 'tip')) { why.push(f.name); remind = Math.max(remind, f.remind || 15); }
+      const mins_ = (f) => (f.remind === undefined ? 15 : Number(f.remind) || 0);
+      for (const f of follows(dev, 'team')) if ((f.id === g.home_id || f.id === g.away_id) && mins_(f) > 0) { why.push(f.short || f.name); remind = Math.max(remind, mins_(f)); }
+      for (const f of follows(dev, 'player')) if ((f.team === g.home_id || f.team === g.away_id) && mins_(f) > 0) { why.push(f.name); remind = Math.max(remind, mins_(f)); }
       if (!why.length || g.start_ts - now > remind * MIN) continue;
-      await deliver(env, dev, g.id, 'tip', 'tip', `${g.away_name} @ ${g.home_name} in ${mins} min`, `You follow ${why.join(', ')}. Watch on ${watch(env, dev.s)}.`, now, report);
+      await deliver(env, dev, g.id, 'remind', 'tip', `${g.away_name} @ ${g.home_name} in ${mins} min`, `You follow ${why.join(', ')}. Watch on ${watch(env, dev.s)}.`, now, report);
     }
   }
 }
@@ -315,6 +316,20 @@ async function gameMoments(env, g, prev, devs, ranks, now, report) {
     const L = league(dev);
     const teamF = follows(dev, 'team').filter((f) => f.id === g.home_id || f.id === g.away_id);
 
+    // Tip-off: the game has started (team or player follow)
+    if (g.status === 2 && g.period <= 1 && (!prev || prev.status !== 2)) {
+      const why = teamF.filter((f) => on(f, 'tip')).map((f) => f.short || f.name)
+        .concat(follows(dev, 'player').filter((f) => (f.team === g.home_id || f.team === g.away_id) && on(f, 'tip')).map((f) => f.name));
+      if (why.length) await deliver(env, dev, g.id, 'start', 'tip', `Tip-off: ${g.away_name} @ ${g.home_name}`, `Under way now. You follow ${why.join(', ')}. Watch on ${W(dev)}.`, now, report);
+    }
+    // Crunch time: last 2 minutes of the 4th (and of each overtime), any score — teams only
+    if (g.status === 2 && g.period >= 4 && teamF.some((f) => on(f, 'crunch'))) {
+      const sl = secsLeft(g.clock);
+      if (sl != null && sl > 0 && sl <= 120) {
+        await deliver(env, dev, g.id, 'crunch-p' + g.period, 'crunch', `Crunch time: ${score(g)}`,
+          `${plabel(g.period)} ${g.clock} left, about ${realMins(g)} real minutes. Watch on ${W(dev)}.`, now, report);
+      }
+    }
     // Close finish: team preset, or league "clutch time"
     let closeHit = teamF.some((f) => on(f, 'close') && within(g, CLOSE[f.close] || CLOSE.tight));
     if (!closeHit && L && on(L, 'clutch') && within(g, LEAGUE_CLUTCH)) closeHit = true;
