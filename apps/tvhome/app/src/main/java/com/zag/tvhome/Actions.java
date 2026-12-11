@@ -41,27 +41,55 @@ final class Actions {
      */
     static void openFireSearch(Context c) {
         android.content.pm.PackageManager pm = c.getPackageManager();
+        StringBuilder log = new StringBuilder();
+        // 1. Fire TV's own text search screen (its exact name was read from this TV's diagnostics).
+        Intent direct = new Intent(Intent.ACTION_MAIN).setClassName(Util.AMAZON_LAUNCHER,
+                "com.amazon.tv.launcher.deeplink.activity.TextSearchDeepLinkActivityDI");
+        if (tryStart(c, direct, "TextSearchDeepLinkActivityDI", log)) return;
+        // 2. Standard Android search requests, only if Amazon's launcher itself answers them.
         Intent[] tries = {
-                new Intent("android.search.action.GLOBAL_SEARCH"),
+                new Intent("android.search.action.GLOBAL_SEARCH").setPackage(Util.AMAZON_LAUNCHER),
                 new Intent(Intent.ACTION_SEARCH).setPackage(Util.AMAZON_LAUNCHER),
         };
         for (Intent i : tries) {
-            android.content.pm.ResolveInfo r = pm.resolveActivity(i, 0);
-            if (r != null && r.activityInfo != null && r.activityInfo.packageName.startsWith("com.amazon.")
-                    && Util.start(c, i)) return;
+            if (pm.resolveActivity(i, 0) == null) {
+                log.append(i.getAction()).append(": nothing answers\n");
+                continue;
+            }
+            if (tryStart(c, i, i.getAction(), log)) return;
         }
+        // 3. Any other open search screen in Amazon's launcher.
         try {
             android.content.pm.PackageInfo pi = pm.getPackageInfo(Util.AMAZON_LAUNCHER,
                     android.content.pm.PackageManager.GET_ACTIVITIES);
             if (pi.activities != null) {
                 for (android.content.pm.ActivityInfo a : pi.activities) {
                     String n = a.name.toLowerCase(java.util.Locale.ROOT);
-                    if (a.exported && n.contains("search") && !n.contains("result")
-                            && Util.start(c, new Intent().setClassName(a.packageName, a.name))) return;
+                    if (!n.contains("search") || n.contains("result")) continue;
+                    if (!a.exported) {
+                        log.append(a.name).append(": not open to other apps\n");
+                        continue;
+                    }
+                    if (tryStart(c, new Intent().setClassName(a.packageName, a.name), a.name, log)) return;
                 }
             }
-        } catch (Exception ignored) {}
-        Util.toast(c, "Couldn't open Fire TV search. Open it once from Amazon's home, then send Claude a photo of TV Home's Diagnostics.");
+        } catch (Exception e) {
+            log.append("listing screens failed: ").append(e.getMessage()).append('\n');
+        }
+        Prefs.setSearchLog(c, log.toString());
+        Util.toast(c, "Couldn't open Fire TV search. Send Claude a photo of TV Home's Diagnostics.");
+    }
+
+    private static boolean tryStart(Context c, Intent i, String name, StringBuilder log) {
+        try {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(i);
+            Prefs.setSearchLog(c, log + name + ": opened");
+            return true;
+        } catch (Exception e) {
+            log.append(name).append(": ").append(e.getClass().getSimpleName()).append('\n');
+            return false;
+        }
     }
 
     static void uninstall(Context c, String pkg) {

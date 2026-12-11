@@ -35,6 +35,9 @@ final class Prefs {
     static boolean done(Context c, String key) { return sp(c).getBoolean("done_" + key, false); }
     static void markDone(Context c, String key) { sp(c).edit().putBoolean("done_" + key, true).apply(); }
 
+    static String searchLog(Context c) { return sp(c).getString("searchlog", ""); }
+    static void setSearchLog(Context c, String log) { sp(c).edit().putString("searchlog", log).apply(); }
+
     static String lastApp(Context c) { return sp(c).getString("lastApp", null); }
     static void setLastApp(Context c, String pkg) {
         if (!pkg.equals(lastApp(c))) sp(c).edit().putString("lastApp", pkg).apply();

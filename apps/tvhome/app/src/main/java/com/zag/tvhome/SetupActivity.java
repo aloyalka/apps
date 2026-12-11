@@ -122,6 +122,7 @@ public class SetupActivity extends Activity {
         TextView diag = (TextView) ((ViewGroup) status.getParent()).findViewWithTag("diag");
         String backup = Prefs.backup(this);
         diag.setText("Backup taken before setup:\n" + (backup == null ? "(none yet)" : backup)
+                + "\n\nLast Search tile attempt:\n" + (Prefs.searchLog(this).isEmpty() ? "(not used yet)" : Prefs.searchLog(this))
                 + "\n\nRecent screens:\n" + Prefs.windowLog(this));
     }
 
