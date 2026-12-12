@@ -1,0 +1,40 @@
+name = "auction"  # must match the Worker name in Cloudflare
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+# Keep variables and secrets added in the Cloudflare dashboard when GitHub deploys a new version.
+keep_vars = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+# Fetches live scorecards every 10 minutes (only calls the cricket API when a match is on).
+[triggers]
+crons = ["*/10 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "auction"
+database_id = "fdea27a8-c7a6-44c5-8e2a-b0d0e13e8944"
+
+# Live updates during the auction (everyone watching sees each sale instantly).
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "EventRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["EventRoom"]
+
+[vars]
+# First admin(s). Comma separated. They can add everyone else from the Users screen.
+ADMIN_EMAILS = "aloyalka@gmail.com"
+# Cloudflare Access: your team name (the part before .cloudflareaccess.com) and the
+# application's AUD tag. Set these in the dashboard once Access is switched on.
+# ACCESS_TEAM = ""
+# ACCESS_AUD = ""
+# Max cricket API calls per day (free CricketData plan = 100).
+API_DAILY_LIMIT = "95"
