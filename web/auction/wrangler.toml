@@ -32,9 +32,9 @@ new_sqlite_classes = ["EventRoom"]
 [vars]
 # First admin(s). Comma separated. They can add everyone else from the Users screen.
 ADMIN_EMAILS = "aloyalka@gmail.com"
-# Cloudflare Access: your team name (the part before .cloudflareaccess.com) and the
-# application's AUD tag. Set these in the dashboard once Access is switched on.
-# ACCESS_TEAM = ""
-# ACCESS_AUD = ""
+# Cloudflare Access: team name (the part before .cloudflareaccess.com) and the
+# Access application's AUD tag (Worker → Access tab). Not secret.
+ACCESS_TEAM = "mute-bush-e8c4"
+ACCESS_AUD = "07b70c61f40906584f517f2a48d5412d783352f9ddb40d77fae7d964ce0911ff"
 # Max cricket API calls per day (free CricketData plan = 100).
 API_DAILY_LIMIT = "95"

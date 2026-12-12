@@ -23,8 +23,7 @@ D1 database `auction` (tables are created automatically on first request): users
 2. **Login (Cloudflare Access)**: Worker `auction` → Settings → Domains & Routes → workers.dev → *Enable Cloudflare Access*. In Zero Trust → Access → Applications → the new app:
    - Policy: *Allow*, Include *Everyone* (the app's own Users list decides who gets in), with login method *One-time PIN*.
    - Copy the *Application Audience (AUD) Tag*.
-   - Then Worker → Settings → Variables: add `ACCESS_TEAM` (your team name, the part before `.cloudflareaccess.com`) and `ACCESS_AUD` (the tag).
-   The app refuses all requests until both are set.
+   - Put the team name and AUD tag in `wrangler.toml` as `ACCESS_TEAM` and `ACCESS_AUD` (already done for this deployment).
 3. **Cricket data**: sign up at cricketdata.org, then in the app open ⋮ → Cricket data settings and paste the API key (or add it as the secret `CRICKETDATA_KEY`). On a paid plan, raise `API_DAILY_LIMIT`.
 
 `ADMIN_EMAILS` (in `wrangler.toml`) become admins on first sign-in; they add everyone else from Users & access.
