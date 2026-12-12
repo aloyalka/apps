@@ -59,6 +59,8 @@ async function setMeta(env, k, v) {
 
 // ───────────── API-Sports ─────────────
 let lastCallAt = 0;
+// Time of the check before the one that spotted a moment (so the moment appeared in the feed between the two).
+const PREV_CHECK = new Map();
 async function api(env, path, now = Date.now(), retried = false) {
   const day = await getMeta(env, 'quota_day');
   const left = await getMeta(env, 'quota_left');
@@ -166,12 +168,12 @@ async function fcmAccess(env, now) {
   return c;
 }
 
-async function push(env, dev, title, body, kind, now = Date.now()) {
+async function push(env, dev, title, body, kind, now = Date.now(), extra = {}) {
   if (!dev.token) return { ok: false, error: 'no token' };
   const a = await fcmAccess(env, now);
   const res = await fetch(`${FCM(env)}/v1/projects/${a.project}/messages:send`, {
     method: 'POST', headers: { authorization: 'Bearer ' + a.token, 'content-type': 'application/json' },
-    body: JSON.stringify({ message: { token: dev.token, data: { title, body, kind: kind || '' }, android: { priority: 'HIGH', ttl: '900s' } } }),
+    body: JSON.stringify({ message: { token: dev.token, data: { title, body, kind: kind || '', key: extra.key || '', sent: String(now) }, android: { priority: 'HIGH', ttl: '900s' } } }),
   });
   if (res.ok) return { ok: true };
   const err = await res.text();
@@ -210,10 +212,12 @@ async function deliver(env, dev, gameId, kind, category, title, body, now, repor
     return;
   }
   let res;
-  try { res = await push(env, dev, title, body, category, now); } catch (e) { res = { ok: false, error: String(e.message || e) }; }
+  const t0 = Date.now();
+  try { res = await push(env, dev, title, body, category, now, { key: `${gameId}|${kind}` }); } catch (e) { res = { ok: false, error: String(e.message || e) }; }
+  const pushMs = Date.now() - t0;
   report.sent = (report.sent || 0) + (res.ok ? 1 : 0);
   if (res.ok) {
-    await env.DB.prepare('UPDATE sent SET at = ?, title = ?, result = ? WHERE device = ? AND game_id = ? AND kind = ?').bind(now, title, 'delivered to Firebase', dev.id, gameId, kind).run();
+    await env.DB.prepare('UPDATE sent SET at = ?, title = ?, result = ?, prev_check = ?, push_ms = ? WHERE device = ? AND game_id = ? AND kind = ?').bind(now, title, 'delivered to Firebase', PREV_CHECK.get(gameId) || null, pushMs, dev.id, gameId, kind).run();
   } else {
     report.pushErrors = (report.pushErrors || []).concat(res.error).slice(-3);
     await setMeta(env, 'last_push_error', JSON.stringify({ at: new Date(now).toISOString(), title, error: res.error }));
@@ -514,6 +518,7 @@ async function livePoll(env, devs, now, report, force = false) {
     const g = await env.DB.prepare('SELECT * FROM games WHERE id = ?').bind(id).first();
     if (!g) continue;
     if (lateGame(g)) anyLate = true;
+    PREV_CHECK.set(id, last || null);
     await gameMoments(env, g, prevById.get(id), devs, ranks, now, report);
     const periodEnded = g.period > (g.seen_period || 0) && g.seen_period > 0 ? g.seen_period : 0;
     if (g.period !== g.seen_period) await env.DB.prepare('UPDATE games SET seen_period = ? WHERE id = ?').bind(g.period, id).run();
@@ -533,6 +538,7 @@ async function livePoll(env, devs, now, report, force = false) {
       const sumBefore = cur.reduce((a, r) => a + r.points + r.tpm, 0);
       const sumAfter = stats.reduce((a, r) => a + r.pts + r.tpm, 0);
       if (cur.length) await logFresh(env, fast ? 'pstats-fast' : 'pstats', id, now, sumBefore !== sumAfter);
+      PREV_CHECK.set(id, lastG || null);
       await playerMoments(env, g, stats, periodEnded, devs, now, report);
       summary.push(`${g.away_name}@${g.home_name}${fast ? ' (fast)' : ''}`);
     } catch (e) { report.pstatsError = String(e.message || e); }
@@ -596,6 +602,14 @@ async function apiRoutes(req, env, url) {
       .bind(b.id, b.token || null, String(b.tz || 'Asia/Kolkata').slice(0, 64), settings, now, now).run();
     return json({ ok: true });
   }
+  if (url.pathname === '/api/ack' && req.method === 'POST') {
+    const b = await req.json().catch(() => null);
+    if (!b || !ID_RE.test(b.id || '') || !b.key) return json({ error: 'bad request' }, 400);
+    const [gid, ...rest] = String(b.key).split('|');
+    await env.DB.prepare('UPDATE sent SET received = ? WHERE device = ? AND game_id = ? AND kind = ? AND received IS NULL')
+      .bind(Number(b.received) || now, b.id, Number(gid), rest.join('|')).run();
+    return json({ ok: true });
+  }
   if (url.pathname === '/api/test' && req.method === 'POST') {
     const b = await req.json().catch(() => null);
     if (!b || !ID_RE.test(b.id || '')) return json({ error: 'bad id' }, 400);
@@ -634,9 +648,19 @@ async function adminRoutes(req, env, url) {
   }
   if (url.pathname === '/admin/alerts') {
     const { results } = await env.DB.prepare(
-      `SELECT s.kind, s.title, s.result, s.at, g.away_name || ' @ ' || g.home_name AS game FROM sent s LEFT JOIN games g ON g.id = s.game_id ORDER BY COALESCE(s.at, 0) DESC LIMIT 60`).all();
-    return json({ last_push_error: JSON.parse((await getMeta(env, 'last_push_error')) || 'null'),
-      alerts: results.map((r) => ({ ...r, at: r.at ? new Date(r.at).toISOString() : 'before logging started' })) });
+      `SELECT s.kind, s.title, s.result, s.at, s.prev_check, s.push_ms, s.received, g.away_name || ' @ ' || g.home_name AS game FROM sent s LEFT JOIN games g ON g.id = s.game_id ORDER BY COALESCE(s.at, 0) DESC LIMIT 60`).all();
+    const ist = (t) => (t ? new Date(t + 330 * MIN).toISOString().slice(11, 19) + ' IST' : null);
+    return json({
+      how_to_read: 'appeared_in_feed_between = the moment showed up in the API data somewhere in this window; sent_to_firebase = when we sent it; phone_received = when your phone got it',
+      last_push_error: JSON.parse((await getMeta(env, 'last_push_error')) || 'null'),
+      alerts: results.map((r) => ({
+        game: r.game, alert: r.title, kind: r.kind, result: r.result,
+        appeared_in_feed_between: r.prev_check && r.at ? `${ist(r.prev_check)} – ${ist(r.at)}` : null,
+        sent_to_firebase: ist(r.at), firebase_reply_ms: r.push_ms,
+        phone_received: ist(r.received),
+        phone_seconds_after_send: r.received && r.at ? Math.round((r.received - r.at) / 1000) : null,
+      })),
+    });
   }
   if (url.pathname === '/admin/rosters') {
     // Start loading rosters again now (e.g. right after upgrading the API plan).
