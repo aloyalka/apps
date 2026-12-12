@@ -59,7 +59,7 @@ async function setMeta(env, k, v) {
 
 // ───────────── API-Sports ─────────────
 let lastCallAt = 0;
-async function api(env, path, now = Date.now()) {
+async function api(env, path, now = Date.now(), retried = false) {
   const day = await getMeta(env, 'quota_day');
   const left = await getMeta(env, 'quota_left');
   if (day === utcDay(now) && left !== null && Number(left) <= QUOTA_FLOOR) throw new Error('daily API quota used up');
@@ -69,7 +69,7 @@ async function api(env, path, now = Date.now()) {
   if (used >= (env.PLAN === 'pro' ? 250 : 8)) throw new Error('per-minute API limit reached, will retry next minute');
   await setMeta(env, mk, used + 1);
   // Paid plans also cap bursts at about 5 calls a second: space calls out a little.
-  const wait = lastCallAt + 260 - Date.now();
+  const wait = lastCallAt + 700 - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   lastCallAt = Date.now();
   const res = await fetch(API(env) + path, { headers: { 'x-apisports-key': env.API_SPORTS_KEY } });
@@ -80,7 +80,11 @@ async function api(env, path, now = Date.now()) {
   const ck = 'calls_' + utcDay(now);
   await setMeta(env, ck, Number((await getMeta(env, ck)) || 0) + 1);
   if (!res.ok) throw new Error(`API ${path}: HTTP ${res.status}`);
-  const data = await res.json();
+  let data = await res.json();
+  if (data.errors && data.errors.rateLimit && !retried) {
+    await new Promise((r) => setTimeout(r, 2500));
+    return api(env, path, now, true);
+  }
   const e = data.errors;
   if (e && (Array.isArray(e) ? e.length : Object.keys(e).length)) throw new Error(`API ${path}: ${JSON.stringify(e)}`);
   return data.response || [];
@@ -201,12 +205,21 @@ async function deliver(env, dev, gameId, kind, category, title, body, now, repor
   const q = dev.s.quiet || {};
   if (isQuiet(dev, now) && !(q.allow || []).includes(category)) {
     await env.DB.prepare('INSERT INTO held (device, title, body, created_at) VALUES (?, ?, ?, ?)').bind(dev.id, title, body, now).run();
+    await env.DB.prepare('UPDATE sent SET at = ?, title = ?, result = ? WHERE device = ? AND game_id = ? AND kind = ?').bind(now, title, 'held for quiet hours', dev.id, gameId, kind).run();
     report.held = (report.held || 0) + 1;
     return;
   }
-  const res = await push(env, dev, title, body, category, now);
+  let res;
+  try { res = await push(env, dev, title, body, category, now); } catch (e) { res = { ok: false, error: String(e.message || e) }; }
   report.sent = (report.sent || 0) + (res.ok ? 1 : 0);
-  if (!res.ok) report.pushErrors = (report.pushErrors || []).concat(res.error).slice(-3);
+  if (res.ok) {
+    await env.DB.prepare('UPDATE sent SET at = ?, title = ?, result = ? WHERE device = ? AND game_id = ? AND kind = ?').bind(now, title, 'delivered to Firebase', dev.id, gameId, kind).run();
+  } else {
+    report.pushErrors = (report.pushErrors || []).concat(res.error).slice(-3);
+    await setMeta(env, 'last_push_error', JSON.stringify({ at: new Date(now).toISOString(), title, error: res.error }));
+    // Forget it so the next minute tries again (the moment may still be on).
+    await env.DB.prepare('DELETE FROM sent WHERE device = ? AND game_id = ? AND kind = ?').bind(dev.id, gameId, kind).run();
+  }
 }
 
 async function flushHeld(env, devs, now, report) {
@@ -557,6 +570,12 @@ async function adminRoutes(req, env, url) {
     return json(out);
   }
   if (url.pathname === '/admin/run') return json(await tick(env, now));
+  if (url.pathname === '/admin/alerts') {
+    const { results } = await env.DB.prepare(
+      `SELECT s.kind, s.title, s.result, s.at, g.away_name || ' @ ' || g.home_name AS game FROM sent s LEFT JOIN games g ON g.id = s.game_id ORDER BY COALESCE(s.at, 0) DESC LIMIT 60`).all();
+    return json({ last_push_error: JSON.parse((await getMeta(env, 'last_push_error')) || 'null'),
+      alerts: results.map((r) => ({ ...r, at: r.at ? new Date(r.at).toISOString() : 'before logging started' })) });
+  }
   if (url.pathname === '/admin/rosters') {
     // Start loading rosters again now (e.g. right after upgrading the API plan).
     await setMeta(env, 'roster_paused_at', 0);
