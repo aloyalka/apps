@@ -29,6 +29,17 @@ public class AlertService extends FirebaseMessagingService {
             body = msg.getNotification().getBody();
         }
         if (title == null) return;
+        // Tell the server when this phone got the alert, to measure delivery time.
+        String key = d.get("key");
+        if (key != null && !key.isEmpty()) {
+            try {
+                org.json.JSONObject ack = new org.json.JSONObject();
+                ack.put("id", Store.deviceId(this));
+                ack.put("key", key);
+                ack.put("received", System.currentTimeMillis());
+                Api.post("/api/ack", ack, null);
+            } catch (Exception ignored) {}
+        }
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification n = new Notification.Builder(this, App.CHANNEL)
