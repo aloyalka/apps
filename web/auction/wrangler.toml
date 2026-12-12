@@ -31,7 +31,7 @@ new_sqlite_classes = ["EventRoom"]
 
 [vars]
 # First admin(s). Comma separated. They can add everyone else from the Users screen.
-ADMIN_EMAILS = "aloyalka@gmail.com"
+ADMIN_EMAILS = "anshuman@zagenterprises.in"
 # Cloudflare Access: team name (the part before .cloudflareaccess.com) and the
 # Access application's AUD tag (Worker → Access tab). Not secret.
 ACCESS_TEAM = "mute-bush-e8c4"
