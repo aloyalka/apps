@@ -253,6 +253,8 @@ async function refreshSchedule(env, now) {
   await env.DB.prepare('DELETE FROM games WHERE start_ts < ?').bind(now - 3 * 24 * HOUR).run();
   await env.DB.prepare('DELETE FROM sent WHERE game_id NOT IN (SELECT id FROM games)').run();
   await env.DB.prepare('DELETE FROM pstats WHERE game_id NOT IN (SELECT id FROM games)').run();
+  await env.DB.prepare("DELETE FROM meta WHERE k LIKE 'pst_%'").run();
+  await env.DB.prepare('DELETE FROM fresh WHERE at < ?').bind(now - 7 * 24 * HOUR).run();
   await setMeta(env, 'schedule_at', now);
   return n;
 }
@@ -438,19 +440,53 @@ async function playerMoments(env, g, stats, periodEnded, devs, now, report) {
   }
 }
 
-async function livePoll(env, devs, now, report) {
+// Is this game in its last 5 minutes (4th quarter) or in overtime? Then everything speeds up.
+function lateGame(g) {
+  if (g.status !== 2) return false;
+  if (g.period >= 5) return true;
+  const s = secsLeft(g.clock);
+  return g.period === 4 && s != null && s <= 300;
+}
+
+// Is a starred (popular) player that someone follows close to his next alert?
+function starNearMilestone(g, devs, statsByPlayer) {
+  for (const dev of devs) {
+    for (const f of follows(dev, 'player')) {
+      if (f.team !== g.home_id && f.team !== g.away_id) continue;
+      if (!POP_RANK.get(normName(f.name))) continue;
+      const p = statsByPlayer.get(f.id);
+      if (!p) continue;
+      const steps = [['heat', 20, g.period <= 2], ['burn', 30, true], ['scorch', 40, true], ['hist', 50, true]];
+      const next = steps.filter(([k, t, ok]) => ok && on(f, k) && p.points < t).map(([, t]) => t)[0];
+      if (next !== undefined && next - p.points <= 4) return true;
+      if (on(f, 'splash') && p.tpm >= 4 && p.tpm < 6) return true;
+    }
+  }
+  return false;
+}
+
+// Logs how often the feed actually changes, to tune check speeds.
+async function logFresh(env, kind, gameId, now, changed) {
+  await env.DB.prepare('INSERT INTO fresh (kind, game_id, at, changed) VALUES (?, ?, ?, ?)').bind(kind, gameId, now, changed ? 1 : 0).run();
+}
+
+// One check of live games. Returns true when any game is late (so the caller checks again in 15 s).
+async function livePoll(env, devs, now, report, force = false) {
   const { results: active } = await env.DB.prepare('SELECT * FROM games WHERE status IN (1, 2, 5) AND start_ts <= ? AND start_ts >= ?').bind(now + MIN, now - 5 * HOUR).all();
-  if (!active.length) { report.live = 'no games on'; return; }
+  if (!active.length) { report.live = 'no games on'; return false; }
   const P = plan(env);
-  const hot = active.some((g) => g.status === 2 && g.period >= 4 && diff(g) != null && diff(g) <= 10);
   const last = Number((await getMeta(env, 'live_at')) || 0);
-  if (now - last < (hot ? P.hot : P.poll) * 1000 - 5000) { report.live = 'waiting'; return; }
+  if (!force && now - last < P.poll * 1000 - 5000) { report.live = 'waiting'; return false; }
   await setMeta(env, 'live_at', now);
 
   const prevById = new Map(active.map((g) => [g.id, g]));
   const live = (await api(env, '/games?live=all', now)).filter(isNBA).map(normGame);
   await upsertGames(env, live, now);
   const liveIds = new Set(live.map((g) => g.id));
+  for (const g of live) {
+    const pv = prevById.get(g.id);
+    if (pv && pv.status === 2) await logFresh(env, 'score', g.id, now, pv.home_pts !== g.home_pts || pv.away_pts !== g.away_pts || pv.clock !== g.clock);
+  }
 
   // Games that dropped off the live list have finished: fetch their final score once.
   for (const g of active) {
@@ -471,25 +507,38 @@ async function livePoll(env, devs, now, report) {
     const L = league(dev);
     if (L && on(L, 'historic') && env.PLAN === 'pro') wantAll = true;
   }
-  const lastP = Number((await getMeta(env, 'pstats_at')) || 0);
-  const pstatsDue = now - lastP >= P.pstats * 1000 - 5000;
-  if (pstatsDue) await setMeta(env, 'pstats_at', now);
 
-  let alerts = 0;
+  let anyLate = false;
+  const summary = [];
   for (const id of liveIds) {
     const g = await env.DB.prepare('SELECT * FROM games WHERE id = ?').bind(id).first();
     if (!g) continue;
-    const prev = prevById.get(id);
-    await gameMoments(env, g, prev, devs, ranks, now, report);
+    if (lateGame(g)) anyLate = true;
+    await gameMoments(env, g, prevById.get(id), devs, ranks, now, report);
     const periodEnded = g.period > (g.seen_period || 0) && g.seen_period > 0 ? g.seen_period : 0;
     if (g.period !== g.seen_period) await env.DB.prepare('UPDATE games SET seen_period = ? WHERE id = ?').bind(g.period, id).run();
-    if (pstatsDue && (wantAll || wantTeams.has(g.home_id) || wantTeams.has(g.away_id))) {
-      try { const stats = await fetchPstats(env, g, now); await playerMoments(env, g, stats, periodEnded, devs, now, report); }
-      catch (e) { report.pstatsError = String(e.message || e); }
-    }
-    alerts++;
+
+    if (!(wantAll || wantTeams.has(g.home_id) || wantTeams.has(g.away_id))) continue;
+    // Player box scores: every 2 minutes, every 15 s when a followed star is close to an alert,
+    // and right away when a quarter ends (for check-ins).
+    const { results: cur } = await env.DB.prepare('SELECT player_id, points, tpm FROM pstats WHERE game_id = ?').bind(id).all();
+    const byPlayer = new Map(cur.map((r) => [r.player_id, r]));
+    const fast = env.PLAN === 'pro' && starNearMilestone(g, devs, byPlayer);
+    const every = fast ? 15 : env.PLAN === 'pro' ? 120 : P.pstats;
+    const lastG = Number((await getMeta(env, 'pst_' + id)) || 0);
+    if (!periodEnded && g.status === 2 && now - lastG < every * 1000 - 3000) continue;
+    await setMeta(env, 'pst_' + id, now);
+    try {
+      const stats = await fetchPstats(env, g, now);
+      const sumBefore = cur.reduce((a, r) => a + r.points + r.tpm, 0);
+      const sumAfter = stats.reduce((a, r) => a + r.pts + r.tpm, 0);
+      if (cur.length) await logFresh(env, fast ? 'pstats-fast' : 'pstats', id, now, sumBefore !== sumAfter);
+      await playerMoments(env, g, stats, periodEnded, devs, now, report);
+      summary.push(`${g.away_name}@${g.home_name}${fast ? ' (fast)' : ''}`);
+    } catch (e) { report.pstatsError = String(e.message || e); }
   }
-  report.live = { games: live.length, checked: alerts, hot };
+  report.live = { games: live.length, late: anyLate, boxScores: summary };
+  return anyLate;
 }
 
 async function tick(env, now = Date.now()) {
@@ -503,9 +552,17 @@ async function tick(env, now = Date.now()) {
     await step('standings', () => refreshStandings(env, now));
   }
   await step('pregame', () => pregame(env, devs, now, report));
-  await step('livePoll', () => livePoll(env, devs, now, report));
+  // Normally one check a minute; in the last 5 minutes of any game (or overtime), every 15 seconds.
+  let late = false;
+  await step('livePoll', async () => { late = await livePoll(env, devs, now, report); });
+  for (let i = 1; i < 4 && late && env.PLAN === 'pro'; i++) {
+    const wait = now + i * 15000 - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    if (Date.now() - now > 50000) break;
+    await step('livePoll' + i, async () => { late = await livePoll(env, devs, Date.now(), report, true); });
+  }
   await step('digest', () => flushHeld(env, devs, now, report));
-  await step('rosters', () => rosterStep(env, now));
+  if (!late) await step('rosters', () => rosterStep(env, now)); // never while a game is in its last minutes
   if (Object.keys(report).some((k) => k.endsWith('Error'))) await setMeta(env, 'last_error', JSON.stringify({ at: new Date(now).toISOString(), ...report }));
   return report;
 }
@@ -570,6 +627,11 @@ async function adminRoutes(req, env, url) {
     return json(out);
   }
   if (url.pathname === '/admin/run') return json(await tick(env, now));
+  if (url.pathname === '/admin/fresh') {
+    const { results } = await env.DB.prepare(
+      `SELECT kind, COUNT(*) AS checks, SUM(changed) AS changed, ROUND(100.0 * SUM(changed) / COUNT(*)) AS pct_changed FROM fresh GROUP BY kind`).all();
+    return json({ note: 'checks = times we asked; changed = times the data was different from the previous check', results });
+  }
   if (url.pathname === '/admin/alerts') {
     const { results } = await env.DB.prepare(
       `SELECT s.kind, s.title, s.result, s.at, g.away_name || ' @ ' || g.home_name AS game FROM sent s LEFT JOIN games g ON g.id = s.game_id ORDER BY COALESCE(s.at, 0) DESC LIMIT 60`).all();
